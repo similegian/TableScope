@@ -59,6 +59,14 @@ Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com
 | [`docs/releasing.md`](docs/releasing.md) | Making a release |
 | [`AGENTS.md`](AGENTS.md) | Rules for AI coding agents, useful for people too |
 
+## Built with AI
+
+TableScope is also an example of building an OpenEdge application with an AI coding agent. Most of the code, both ABL and Angular,
+was written by [Claude Code](https://claude.com/claude-code). The ideas, the decisions and the feedback come from a person.
+
+[`AGENTS.md`](AGENTS.md) has the rules that the agent follows, and the
+[pull requests](https://github.com/similegian/TableScope/pulls?q=is%3Apr+is%3Amerged) show how changes are made and tested.
+
 ## Security
 
 TableScope has no authentication. Restrict access through your own infrastructure. See
