@@ -26,6 +26,8 @@ The build stops if a security setting could not be changed, for example because 
 
 - **Security settings:** the login model is `anonymous`. PASOE then uses fixed rules and ignores `oeablSecurity.csv`.
 - **Session numbers:** the API uses `_Connect-Id`, but `_UserTableStat` uses `_Connect-Usr`. The handler translates them.
+- **Speed:** `_UserTableStat` has an index only on its record number. Searching it by session or table reads the records of all
+  sessions before that one, for every table: 28 seconds with 800 tables and user number 50. `TableStats.cls` calculates the record numbers instead.
 - **Tables that are not counted:** tables outside `-tablerangesize` have no statistics record. Idle ones inside it do.
 - **Errors:** details go to the agent log and never to the client. PASOE itself refuses `TRACE` and non-standard methods, with an
   HTML page, before they reach the handler.

@@ -33,6 +33,7 @@ CLASS data.TableStats:
             connect_id.
 
     DEFINE STATIC TEMP-TABLE ttTableStats NO-UNDO
+        FIELD table_num     AS INTEGER
         FIELD table_name    AS CHARACTER
         FIELD reads         AS INT64
         FIELD creates       AS INT64
@@ -40,7 +41,9 @@ CLASS data.TableStats:
         FIELD deletes       AS INT64
         FIELD counted       AS LOGICAL INITIAL FALSE
         INDEX idx0 IS PRIMARY UNIQUE
-            table_name.
+            table_name
+        INDEX idx1 IS UNIQUE
+            table_num.
 
     /*------------------------------------------------------------------------------
       Purpose: Returns all connected databases via NUM-DBS / LDBNAME().
@@ -162,59 +165,36 @@ CLASS data.TableStats:
                piConnUsr       - internal connection number (_Connect-Usr), NOT _Connect-Id
       Returns: ttTableStats temp-table handle. A table without a statistics record is outside the range
                that the database counts (-tablerangesize), so counted is FALSE for it.
+      Notes:   _UserTableStat has an index only on its record number. Any other condition reads the records
+               of all sessions before this one, which takes seconds. Each session has a block of records of
+               the same size, in the order of _Connect-Usr from 0, so session 1 starts after one block.
     ------------------------------------------------------------------------------*/
     METHOD STATIC PUBLIC HANDLE GetDbSessionStats
         ( INPUT pcDbLogicalName AS CHARACTER,
           INPUT piConnUsr       AS INTEGER ):
 
-        DEFINE VARIABLE hFileBuffer AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE hStatBuffer AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE hQuery      AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE cQuery      AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE hStatBuffer AS HANDLE NO-UNDO.
+        DEFINE VARIABLE iBlockSize  AS INT64  NO-UNDO.
 
         EMPTY TEMP-TABLE ttTableStats.
 
         IF piConnUsr GT 0 THEN DO:
-            CREATE BUFFER hFileBuffer FOR TABLE SUBSTITUTE("&1._File",          pcDbLogicalName).
+            LoadTables(pcDbLogicalName).
+
             CREATE BUFFER hStatBuffer FOR TABLE SUBSTITUTE("&1._UserTableStat", pcDbLogicalName).
-    
-            CREATE QUERY hQuery.
-            hQuery:SET-BUFFERS(hFileBuffer, hStatBuffer).
-    
-            cQuery = "FOR EACH _File NO-LOCK"
-                   + " WHERE _File._File-Number > 0"
-                   + "   AND _File._Tbl-Type = 'T',"
-                   + " FIRST _UserTableStat OUTER-JOIN NO-LOCK"
-                   + " WHERE _UserTableStat._UserTableStat-Num  = _File._File-Number"
-                   + "   AND _UserTableStat._UserTableStat-Conn = " + STRING(piConnUsr).
-    
-            hQuery:QUERY-PREPARE(cQuery).
-            hQuery:QUERY-OPEN().
-            hQuery:GET-FIRST().
-    
-            DO WHILE NOT hQuery:QUERY-OFF-END:
-                CREATE ttTableStats.
-                ASSIGN ttTableStats.table_name = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE.
-                IF hStatBuffer:AVAILABLE THEN
-                    ASSIGN
-                        ttTableStats.counted = TRUE
-                        ttTableStats.reads   = hStatBuffer:BUFFER-FIELD("_UserTableStat-Read"):BUFFER-VALUE
-                        ttTableStats.creates = hStatBuffer:BUFFER-FIELD("_UserTableStat-Create"):BUFFER-VALUE
-                        ttTableStats.updates = hStatBuffer:BUFFER-FIELD("_UserTableStat-Update"):BUFFER-VALUE
-                        ttTableStats.deletes = hStatBuffer:BUFFER-FIELD("_UserTableStat-Delete"):BUFFER-VALUE.
-                hQuery:GET-NEXT().
+            hStatBuffer:FIND-FIRST("WHERE _UserTableStat-Conn = 1", NO-LOCK) NO-ERROR.
+            IF hStatBuffer:AVAILABLE THEN DO:
+                iBlockSize = hStatBuffer:BUFFER-FIELD("_UserTableStat-Id"):BUFFER-VALUE - 1.
+                LoadCounters(hStatBuffer, "_UserTableStat-Num", "_UserTableStat",
+                    SUBSTITUTE("WHERE _UserTableStat-Id > &1 AND _UserTableStat-Id <= &2 AND _UserTableStat-Conn = &3",
+                        piConnUsr * iBlockSize, (piConnUsr + 1) * iBlockSize, piConnUsr)).
             END.
         END.
 
         RETURN TEMP-TABLE ttTableStats:HANDLE.
 
         FINALLY:
-            IF VALID-HANDLE(hQuery) THEN DO:
-                hQuery:QUERY-CLOSE().
-                DELETE OBJECT hQuery NO-ERROR.
-            END.
             IF VALID-HANDLE(hStatBuffer) THEN DELETE OBJECT hStatBuffer NO-ERROR.
-            IF VALID-HANDLE(hFileBuffer) THEN DELETE OBJECT hFileBuffer NO-ERROR.
         END FINALLY.
 
     END METHOD.
@@ -228,51 +208,97 @@ CLASS data.TableStats:
     METHOD PUBLIC STATIC HANDLE GetDbStats
         ( INPUT pcDbLogicalName AS CHARACTER ):
 
-        DEFINE VARIABLE hFileBuffer AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE hStatBuffer AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE hQuery      AS HANDLE    NO-UNDO.
-        DEFINE VARIABLE cQuery      AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE hStatBuffer AS HANDLE NO-UNDO.
 
         EMPTY TEMP-TABLE ttTableStats.
+        LoadTables(pcDbLogicalName).
 
-        CREATE BUFFER hFileBuffer FOR TABLE SUBSTITUTE("&1._File",      pcDbLogicalName).
         CREATE BUFFER hStatBuffer FOR TABLE SUBSTITUTE("&1._TableStat", pcDbLogicalName).
+        LoadCounters(hStatBuffer, "_TableStat-Id", "_TableStat", "").
 
+        RETURN TEMP-TABLE ttTableStats:HANDLE.
+
+        FINALLY:
+            IF VALID-HANDLE(hStatBuffer) THEN DELETE OBJECT hStatBuffer NO-ERROR.
+        END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: Adds every table to ttTableStats, as not counted.
+    ------------------------------------------------------------------------------*/
+    METHOD PRIVATE STATIC VOID LoadTables
+        ( INPUT pcDbLogicalName AS CHARACTER ):
+
+        DEFINE VARIABLE hFileBuffer AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hQuery      AS HANDLE NO-UNDO.
+
+        CREATE BUFFER hFileBuffer FOR TABLE SUBSTITUTE("&1._File", pcDbLogicalName).
         CREATE QUERY hQuery.
-        hQuery:SET-BUFFERS(hFileBuffer, hStatBuffer).
-
-        cQuery = "FOR EACH _File NO-LOCK"
-               + " WHERE _File._File-Number > 0"
-               + "   AND _File._Tbl-Type = 'T',"
-               + " FIRST _TableStat OUTER-JOIN NO-LOCK"
-               + " WHERE _TableStat._TableStat-Id = _File._File-Number".
-
-        hQuery:QUERY-PREPARE(cQuery).
+        hQuery:SET-BUFFERS(hFileBuffer).
+        hQuery:QUERY-PREPARE("FOR EACH _File NO-LOCK WHERE _File._File-Number > 0 AND _File._Tbl-Type = 'T'").
         hQuery:QUERY-OPEN().
         hQuery:GET-FIRST().
 
         DO WHILE NOT hQuery:QUERY-OFF-END:
             CREATE ttTableStats.
-            ASSIGN ttTableStats.table_name = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE.
-            IF hStatBuffer:AVAILABLE THEN
-                ASSIGN
-                    ttTableStats.counted = TRUE
-                    ttTableStats.reads   = hStatBuffer:BUFFER-FIELD("_TableStat-Read"):BUFFER-VALUE
-                    ttTableStats.creates = hStatBuffer:BUFFER-FIELD("_TableStat-Create"):BUFFER-VALUE
-                    ttTableStats.updates = hStatBuffer:BUFFER-FIELD("_TableStat-Update"):BUFFER-VALUE
-                    ttTableStats.deletes = hStatBuffer:BUFFER-FIELD("_TableStat-Delete"):BUFFER-VALUE.
+            ASSIGN
+                ttTableStats.table_num  = hFileBuffer:BUFFER-FIELD("_File-Number"):BUFFER-VALUE
+                ttTableStats.table_name = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE.
             hQuery:GET-NEXT().
         END.
-
-        RETURN TEMP-TABLE ttTableStats:HANDLE.
 
         FINALLY:
             IF VALID-HANDLE(hQuery) THEN DO:
                 hQuery:QUERY-CLOSE().
                 DELETE OBJECT hQuery NO-ERROR.
             END.
-            IF VALID-HANDLE(hStatBuffer) THEN DELETE OBJECT hStatBuffer NO-ERROR.
             IF VALID-HANDLE(hFileBuffer) THEN DELETE OBJECT hFileBuffer NO-ERROR.
+        END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: Adds the counters to the tables in ttTableStats.
+      Input:   phStatBuffer - buffer of _TableStat or _UserTableStat
+               pcNumField   - its field with the table number
+               pcPrefix     - what the names of its counters start with
+               pcWhere      - which records to read
+      Notes:   One query for all counters. A join with _File asks the database once for each table.
+    ------------------------------------------------------------------------------*/
+    METHOD PRIVATE STATIC VOID LoadCounters
+        ( INPUT phStatBuffer AS HANDLE,
+          INPUT pcNumField   AS CHARACTER,
+          INPUT pcPrefix     AS CHARACTER,
+          INPUT pcWhere      AS CHARACTER ):
+
+        DEFINE VARIABLE hQuery    AS HANDLE  NO-UNDO.
+        DEFINE VARIABLE iTableNum AS INTEGER NO-UNDO.
+
+        CREATE QUERY hQuery.
+        hQuery:SET-BUFFERS(phStatBuffer).
+        hQuery:QUERY-PREPARE(SUBSTITUTE("FOR EACH &1 NO-LOCK &2", phStatBuffer:NAME, pcWhere)).
+        hQuery:QUERY-OPEN().
+        hQuery:GET-FIRST().
+
+        DO WHILE NOT hQuery:QUERY-OFF-END:
+            iTableNum = phStatBuffer:BUFFER-FIELD(pcNumField):BUFFER-VALUE.
+            FIND ttTableStats WHERE ttTableStats.table_num = iTableNum NO-ERROR.
+            IF AVAILABLE ttTableStats AND NOT ttTableStats.counted THEN
+                ASSIGN
+                    ttTableStats.counted = TRUE
+                    ttTableStats.reads   = phStatBuffer:BUFFER-FIELD(pcPrefix + "-Read"):BUFFER-VALUE
+                    ttTableStats.creates = phStatBuffer:BUFFER-FIELD(pcPrefix + "-Create"):BUFFER-VALUE
+                    ttTableStats.updates = phStatBuffer:BUFFER-FIELD(pcPrefix + "-Update"):BUFFER-VALUE
+                    ttTableStats.deletes = phStatBuffer:BUFFER-FIELD(pcPrefix + "-Delete"):BUFFER-VALUE.
+            hQuery:GET-NEXT().
+        END.
+
+        FINALLY:
+            IF VALID-HANDLE(hQuery) THEN DO:
+                hQuery:QUERY-CLOSE().
+                DELETE OBJECT hQuery NO-ERROR.
+            END.
         END FINALLY.
 
     END METHOD.

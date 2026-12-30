@@ -149,10 +149,10 @@
     </sequential>
   </macrodef>
 
-  <!-- Counts only the first two tables of the schema -->
+  <!-- Counts only the first two tables of the schema, and only the first one for each session -->
   <macrodef name="start-test-database">
     <sequential>
-      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2"/>
+      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2 -usertablerangesize 1"/>
     </sequential>
   </macrodef>
 

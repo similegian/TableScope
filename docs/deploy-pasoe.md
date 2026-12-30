@@ -179,6 +179,20 @@ Users get the new version when they reload the page.
 - **Folder names:** Windows ignores upper and lower case in them, so `tablescope` cannot be deployed next to an older
   `TableScope`. Undeploy that first.
 
+## Load to expect
+
+Measured on 2026-12-31 in a virtual machine with 2 processors that ran PASOE and the databases (OpenEdge 12.8 on Windows, connected
+over TCP). Up to 20 viewers refreshed every 5 seconds, spread evenly, for all sessions or for a single one:
+
+| Tables | Response time, median | Processor time per refresh: PASOE | Database |
+|---|---|---|---|
+| 800 | About 0.1 seconds | About 0.15 seconds | A few milliseconds or less |
+| 2,000 | About 0.1 seconds | About 0.15 seconds | About 1 millisecond or less |
+
+When 20 viewers refreshed at the same moment, the slowest answer took 0.9 seconds with 800 tables, and 2.2 with 2,000.
+
+Nearly all the work is done by PASOE, so to keep it away from a busy database, run PASOE on another machine.
+
 ## If something is wrong
 
 | What you see | Likely cause |

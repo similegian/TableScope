@@ -44,8 +44,35 @@ CLASS TableStatsTest:
         Assert:IsTrue (IsCounted(TableStats:GetDbStats("testdb"), "idle")).
         Assert:IsFalse(IsCounted(TableStats:GetDbStats("testdb"), "outside")).
 
-        Assert:IsTrue (IsCounted(TableStats:GetDbSessionStats("testdb", iMyUsr), "idle")).
+        /* Sessions have a range of their own, which is smaller here */
+        Assert:IsTrue (IsCounted(TableStats:GetDbSessionStats("testdb", iMyUsr), "customer")).
+        Assert:IsFalse(IsCounted(TableStats:GetDbSessionStats("testdb", iMyUsr), "idle")).
         Assert:IsFalse(IsCounted(TableStats:GetDbSessionStats("testdb", iMyUsr), "outside")).
+
+    END METHOD.
+
+    /* The counters are found by record number, so this checks the calculation with a search that does not need it */
+    @Test.
+    METHOD PUBLIC VOID ReadsTheRecordsOfTheRightSession():
+
+        DEFINE VARIABLE iUsr  AS INTEGER          NO-UNDO.
+        DEFINE VARIABLE iRead AS INT64   EXTENT 4 NO-UNDO.
+        DEFINE VARIABLE iMine AS INTEGER          NO-UNDO.
+
+        ChangeCustomers().
+        FIND _File NO-LOCK WHERE _File._File-Name = "customer".
+
+        DO iUsr = 1 TO iMyUsr + 1:
+            iRead = Counters(TableStats:GetDbSessionStats("testdb", iUsr), "customer").
+            FIND FIRST _UserTableStat NO-LOCK
+                WHERE _UserTableStat._UserTableStat-Conn = iUsr
+                  AND _UserTableStat._UserTableStat-Num  = _File._File-Number.
+            Assert:Equals(_UserTableStat._UserTableStat-Create, iRead[2]).
+            Assert:Equals(_UserTableStat._UserTableStat-Update, iRead[3]).
+            Assert:Equals(_UserTableStat._UserTableStat-Delete, iRead[4]).
+            IF iUsr EQ iMyUsr THEN iMine = iRead[2].
+        END.
+        Assert:IsTrue(iMine GE 3).
 
     END METHOD.
 
