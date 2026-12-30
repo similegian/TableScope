@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { DatabaseStoreService, type DatabaseEntry } from '../../core/database-store.service';
+import { describeRequestFailure } from '../../core/request-failure.utility';
 import { ServerStoreService } from '../../core/server-store.service';
 import { getSessionsFromResponse } from '../../core/session-response.utility';
 import { SessionStoreService } from '../../core/session-store.service';
@@ -169,7 +170,7 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.errorMessage.set('Failed to load databases from the server. Please check the connection and try again.');
+      this.errorMessage.set(`Failed to load databases from the server. ${describeRequestFailure(error)}`);
       console.error('Failed to load databases:', error);
     } finally {
       this.loading.set(false);

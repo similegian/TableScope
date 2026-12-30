@@ -184,11 +184,15 @@ describe('MonitorPageComponent', () => {
       expect(page.querySelector('.monitor-page__notice')).toBeNull();
     });
 
-    it('says so when the database reports no activity', async () => {
+    it('says whether the database or only the chosen session has no numbers', async () => {
       server.tables = [];
       await open();
+      expect(find('.placeholder-page').textContent).toContain('for this database');
 
-      expect(find('.placeholder-page').textContent).toContain('No table activity available');
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+      expect(find('.placeholder-page').textContent).toContain('for the selected session');
+      expect(find('.placeholder-page').textContent).not.toContain('for this database');
     });
 
     it('shows only the error, not an empty database, when the first load fails', async () => {

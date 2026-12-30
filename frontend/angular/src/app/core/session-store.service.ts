@@ -8,6 +8,7 @@ export interface SessionEntry {
   username: string;
   pid?: number;
   client_type?: string;
+  client_address?: string;
   started_at?: string;
 }
 

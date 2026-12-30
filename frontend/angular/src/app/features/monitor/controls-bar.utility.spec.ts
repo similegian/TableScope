@@ -3,11 +3,16 @@ import { formatSessionLabel, getAutoRefreshLabel } from './controls-bar.utility'
 describe('ControlsBar Utility Functions', () => {
   describe('formatSessionLabel', () => {
     it('formats session label correctly', () => {
-      expect(formatSessionLabel(123, 'testuser')).toBe('123 · testuser');
-      expect(formatSessionLabel(1, 'user')).toBe('1 · user');
-      expect(formatSessionLabel(0, 'system')).toBe('0 · system');
-      expect(formatSessionLabel(999_999, 'longusername')).toBe('999999 · longusername');
-      expect(formatSessionLabel(5, '')).toBe('5 · unknown user');
+      expect(formatSessionLabel({ session_id: 123, username: 'testuser' })).toBe('123 · testuser');
+      expect(formatSessionLabel({ session_id: 1, username: 'user' })).toBe('1 · user');
+      expect(formatSessionLabel({ session_id: 0, username: 'system' })).toBe('0 · system');
+      expect(formatSessionLabel({ session_id: 999_999, username: 'longusername' })).toBe('999999 · longusername');
+      expect(formatSessionLabel({ session_id: 5, username: '' })).toBe('5 · unknown user');
+    });
+
+    it('adds the address of the client if the server knows it', () => {
+      expect(formatSessionLabel({ session_id: 8, username: 'appuser', client_address: '192.168.1.20' })).toBe('8 · appuser · 192.168.1.20');
+      expect(formatSessionLabel({ session_id: 8, username: '', client_address: '192.168.1.20' })).toBe('8 · unknown user · 192.168.1.20');
     });
   });
 

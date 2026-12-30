@@ -5,6 +5,7 @@ import { takeUntil } from 'rxjs/operators';
 
 import { ApiService, type TableStatsResponseRow } from './api.service';
 import { DatabaseStoreService } from './database-store.service';
+import { describeRequestFailure } from './request-failure.utility';
 import { ServerStoreService } from './server-store.service';
 import { SessionStoreService, type SessionEntry } from './session-store.service';
 
@@ -184,7 +185,7 @@ export class StatsService {
     } catch (error) {
       this.logRefreshFailure(error);
       this.staleState.set(true);
-      this.errorMessageState.set('Could not refresh table activity data.');
+      this.errorMessageState.set(`Could not refresh table activity data. ${describeRequestFailure(error)}`);
     }
 
     this.loadingState.set(false);

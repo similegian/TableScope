@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DatabaseStoreService } from '../../core/database-store.service';
 import { StartupNavigationService } from '../../core/startup-navigation.service';
+import { describeRequestFailure } from '../../core/request-failure.utility';
 import { ServerStoreService, type ServerEntry } from '../../core/server-store.service';
 import { SessionStoreService } from '../../core/session-store.service';
 import { ServerFormDialogComponent, type ServerFormValue } from './server-form-dialog.component';
@@ -192,9 +193,9 @@ export class ServerSelectorPageComponent implements OnDestroy {
       this.startupNavigation.clearFailure();
       this.clearDatabasesAndSessions();
       await this.router.navigateByUrl('/databases');
-    } catch {
+    } catch (error) {
       if (attempt === this.connectionAttempt) {
-        this.errorMessage.set('Could not connect to the selected server.');
+        this.errorMessage.set(`Could not connect to the selected server. ${describeRequestFailure(error)}`);
       }
     } finally {
       if (attempt === this.connectionAttempt) {

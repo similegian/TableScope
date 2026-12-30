@@ -79,7 +79,7 @@ The active sessions of the database.
 ```json
 {
   "sessions": [
-    { "session_id": 8, "username": "appuser", "pid": 12301, "client_type": "REMOTE", "started_at": "2024-03-01T14:22:00Z" }
+    { "session_id": 8, "username": "appuser", "pid": 12301, "client_type": "REMOTE", "client_address": "192.168.1.20", "started_at": "2024-03-01T14:22:00Z" }
   ]
 }
 ```
@@ -90,6 +90,7 @@ The active sessions of the database.
 | `username` | Yes | Blank or null if the database does not know it |
 | `pid` | No | Process ID |
 | `client_type` | No | For example `"REMOTE"` |
+| `client_address` | No | Network address that the client connected from. Tells apart sessions that share a user name |
 | `started_at` | No | When it connected. Clients use it to tell apart sessions that had the same number, so send it if possible |
 
 ## Errors

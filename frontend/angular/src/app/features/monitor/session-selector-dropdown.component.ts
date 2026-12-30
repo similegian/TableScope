@@ -15,7 +15,7 @@ import { formatSessionLabel } from './controls-bar.utility';
         <option value="" [selected]="selectedSessionId() === null">All sessions</option>
         @for (session of sessions(); track session.session_id) {
           <option [value]="session.session_id" [selected]="session.session_id === selectedSessionId()">
-            {{ formatSessionLabel(session.session_id, session.username) }}
+            {{ formatSessionLabel(session) }}
           </option>
         }
       </select>

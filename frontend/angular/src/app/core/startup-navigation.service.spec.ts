@@ -218,7 +218,7 @@ describe('StartupNavigationService', () => {
     // The selection is kept, so connecting again can return to it
     expect(databaseStore.activeDatabaseId()).toBe('sports2020');
     expect(sessionStore.activeSessionId()).toBe(8);
-    expect(startupNavigationService.failure()).toBe('Could not connect to "Local".');
+    expect(startupNavigationService.failure()).toBe('Could not connect to "Local". The server answered with an error (500).');
     expect(router.url).toBe('/servers');
   });
 

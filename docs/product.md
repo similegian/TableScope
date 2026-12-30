@@ -20,9 +20,13 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - Users keep their own list of servers. Nothing is chosen for them the first time. After that, the app returns to the server,
   database and session used last.
 - The app shows itself at once and says which server it is contacting, so a slow server never leaves a blank page.
+- If something goes wrong with a request, the app says what: no connection, no answer in time, an unknown address, an error of the
+  server, or an answer that it does not understand.
 - If the server cannot be reached, the app says so and keeps the selection, so that connecting again returns to the same place.
 - If a server uses an unknown API version, the user is warned and may go on.
 - A single database is opened without asking.
+- Sessions are listed with their number, user name and, if the server knows it, the address of the client. Many applications use one
+  user name for everyone, so the name alone says little.
 - Choosing another server, database or session clears the data and starts new baselines.
 - If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
   different one.
@@ -88,14 +92,17 @@ database started counting again is the old baseline useless, because activity wo
 **Auto-refresh loads the sessions only while one is selected.** They change rarely. But a database can give the number of an ended
 session to a new one, and the app must not show one as the other.
 
+**No login.** TableScope is a diagnostic tool for developers and database administrators, for use inside an organisation's own network.
+Leaving out accounts keeps it easy to set up. It only reads statistics: it never changes a database or shows what is in its tables.
+
 **Settings in a file, not in the build.** `assets/config.json` can be changed on the server without building again.
 
 **Addresses with `#`.** The app then works in any folder of any web server, without rules for redirecting addresses.
 
 ## Known limitations
 
-- **No login.** Anyone who can reach the server sees table names, activity, user names and process IDs. Restrict access through
-  the network.
+- **No login.** Anyone who can reach the server sees table names, activity, user names, process IDs and client addresses. Restrict
+  access through the network.
 - **Restarted databases, on servers that do not send `counting_since`.** The app cannot tell that the counters started again at zero,
   and shows no activity until the old numbers are passed. Reset the baseline after a restart. The OpenEdge server sends it.
 - **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See

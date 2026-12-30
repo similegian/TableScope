@@ -285,7 +285,7 @@ describe('ServerSelectorPageComponent', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.textContent).toContain('Could not connect to the selected server.');
+    expect(compiled.textContent).toContain('Could not connect to the selected server. The server answered with an error (500).');
   });
 
   it('navigates to databases after a successful health check', async () => {
