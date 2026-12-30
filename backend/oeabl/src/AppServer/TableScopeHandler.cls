@@ -168,15 +168,9 @@ CLASS TableScopeHandler INHERITS WebHandler:
     METHOD PRIVATE INTEGER ServeDbStats
         ( INPUT pcDbId AS CHARACTER ):
 
-        DEFINE VARIABLE oBody   AS JsonObject NO-UNDO.
-        DEFINE VARIABLE oTables AS JsonArray  NO-UNDO.
-        DEFINE VARIABLE hTables AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE oBody AS JsonObject NO-UNDO.
 
-        hTables = data.TableStats:GetDbStats(pcDbId).
-        oTables = THIS-OBJECT:BuildTablesArray(hTables).
-
-        oBody = THIS-OBJECT:NewStatsBody(pcDbId).
-        oBody:Add("tables",    oTables).
+        oBody = THIS-OBJECT:ReadStats(pcDbId, ?).
 
         RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
 
@@ -191,36 +185,29 @@ CLASS TableScopeHandler INHERITS WebHandler:
         ( INPUT pcDbId     AS CHARACTER,
           INPUT piSessionId AS INTEGER ):
 
-        DEFINE VARIABLE oBody        AS JsonObject NO-UNDO.
-        DEFINE VARIABLE oTables      AS JsonArray  NO-UNDO.
-        DEFINE VARIABLE hConnections AS HANDLE     NO-UNDO.
-        DEFINE VARIABLE hConn        AS HANDLE     NO-UNDO.
-        DEFINE VARIABLE hTables      AS HANDLE     NO-UNDO.
-        DEFINE VARIABLE iConnUsr     AS INTEGER    NO-UNDO.
-        DEFINE VARIABLE dtSince      AS DATETIME-TZ NO-UNDO.
+        DEFINE VARIABLE oBody        AS JsonObject  NO-UNDO.
+        DEFINE VARIABLE hConnections AS HANDLE      NO-UNDO.
+        DEFINE VARIABLE hConn        AS HANDLE      NO-UNDO.
+        DEFINE VARIABLE iConnUsr     AS INTEGER     NO-UNDO.
+        DEFINE VARIABLE dtStarted    AS DATETIME-TZ NO-UNDO.
 
-        /* Translate external session_id (_Connect-Id) to internal _Connect-Usr */
+        /* Translate external session_id (_Connect-Id) to internal _Connect-Usr. 0 has no statistics */
         hConnections = data.TableStats:GetDbConnections(pcDbId).
         hConn        = hConnections:DEFAULT-BUFFER-HANDLE.
         hConn:FIND-FIRST("WHERE connect_id = " + STRING(piSessionId)) NO-ERROR.
+        IF hConn:AVAILABLE AND hConn:BUFFER-FIELD("usr"):BUFFER-VALUE NE ? THEN
+            ASSIGN
+                iConnUsr  = hConn:BUFFER-FIELD("usr"):BUFFER-VALUE
+                dtStarted = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
 
-        IF NOT hConn:AVAILABLE THEN DO:
-            /* Session not found - return empty tables array, not an error */
-            oBody = THIS-OBJECT:NewStatsBody(pcDbId).
-            oBody:Add("tables",    NEW JsonArray()).
-            RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
-        END.
+        oBody = THIS-OBJECT:ReadStats(pcDbId, iConnUsr).
 
-        iConnUsr = hConn:BUFFER-FIELD("usr"):BUFFER-VALUE.
-        dtSince  = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
-        hTables  = data.TableStats:GetDbSessionStats(pcDbId, iConnUsr).
-        oTables  = THIS-OBJECT:BuildTablesArray(hTables).
-
-        oBody = THIS-OBJECT:NewStatsBody(pcDbId).
+        /* If the session ended meanwhile, the counters may be of the next one with its number. No tables is not an error */
+        IF THIS-OBJECT:GetSessionStart(pcDbId, piSessionId) NE dtStarted THEN
+            oBody:Set("tables", NEW JsonArray()).
         /* The session that has the number now may not be the one that the client means */
-        IF dtSince NE ? THEN
-            oBody:Add("session_started_at", THIS-OBJECT:FormatUtc(dtSince)).
-        oBody:Add("tables",    oTables).
+        ELSE IF dtStarted NE ? THEN
+            oBody:Add("session_started_at", THIS-OBJECT:FormatUtc(dtStarted)).
 
         RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
 
@@ -305,24 +292,51 @@ CLASS TableScopeHandler INHERITS WebHandler:
     END METHOD.
 
     /*------------------------------------------------------------------------------
-      Purpose: Shared helper - starts the body of a stats response, without the tables.
+      Purpose: Shared helper - builds the body of a stats response.
+      Input:   piConnUsr - internal connection number, or ? for all sessions
     ------------------------------------------------------------------------------*/
-    METHOD PRIVATE JsonObject NewStatsBody
-        ( INPUT pcDbId AS CHARACTER ):
+    METHOD PRIVATE JsonObject ReadStats
+        ( INPUT pcDbId    AS CHARACTER,
+          INPUT piConnUsr AS INTEGER ):
 
         DEFINE VARIABLE oBody   AS JsonObject  NO-UNDO.
+        DEFINE VARIABLE hTables AS HANDLE      NO-UNDO.
         DEFINE VARIABLE dtSince AS DATETIME-TZ NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER     NO-UNDO.
+
+        /* If the statistics are reset meanwhile, some counters are from before that, so read them again */
+        DO i = 1 TO 2:
+            dtSince = THIS-OBJECT:GetCountingSince(pcDbId).
+            hTables = (IF piConnUsr EQ ?
+                       THEN data.TableStats:GetDbStats(pcDbId)
+                       ELSE data.TableStats:GetDbSessionStats(pcDbId, piConnUsr)).
+            IF THIS-OBJECT:GetCountingSince(pcDbId) EQ dtSince THEN LEAVE.
+        END.
 
         oBody = NEW JsonObject().
         oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
-
         /* Optional: counting_since - omit if unknown */
-        dtSince = data.TableStats:GetCountingSince(pcDbId).
         IF dtSince NE ? THEN
             oBody:Add("counting_since", THIS-OBJECT:FormatUtc(dtSince)).
+        oBody:Add("tables", THIS-OBJECT:BuildTablesArray(hTables)).
 
         RETURN oBody.
 
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: These two are methods of their own so that the tests can change what
+               they return during a request.
+    ------------------------------------------------------------------------------*/
+    METHOD PROTECTED DATETIME-TZ GetCountingSince
+        ( INPUT pcDbId AS CHARACTER ):
+        RETURN data.TableStats:GetCountingSince(pcDbId).
+    END METHOD.
+
+    METHOD PROTECTED DATETIME-TZ GetSessionStart
+        ( INPUT pcDbId      AS CHARACTER,
+          INPUT piSessionId AS INTEGER ):
+        RETURN data.TableStats:GetSessionStart(pcDbId, piSessionId).
     END METHOD.
 
     /*------------------------------------------------------------------------------

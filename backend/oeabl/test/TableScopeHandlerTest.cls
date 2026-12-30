@@ -146,8 +146,30 @@ CLASS TableScopeHandlerTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID ReadsAgainIfStatisticsAreResetMeanwhile():
+        oHandler:StatisticsAreReset = TRUE.
+        Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
+        /* Fails for the time before the reset, which is too old */
+        AssertUtc(oHandler:Body:GetCharacter("counting_since")).
+        Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID SessionThatEndsMeanwhileHasNoTables():
+        oHandler:SessionEnds = TRUE.
+        Assert:Equals(200, GetSessionStats(STRING(iMySession))).
+        Assert:Equals(0, oHandler:Body:GetJsonArray("tables"):Length).
+        Assert:IsFalse(oHandler:Body:Has("session_started_at")).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID UnknownSessionHasNoTables():
         Assert:Equals(200, GetSessionStats("999999")).
+        Assert:Equals(0, oHandler:Body:GetJsonArray("tables"):Length).
+
+        /* OpenEdge also has records for connections that are not in use */
+        FIND FIRST _Connect NO-LOCK WHERE _Connect._Connect-Usr EQ ?.
+        Assert:Equals(200, GetSessionStats(STRING(_Connect._Connect-Id))).
         Assert:Equals(0, oHandler:Body:GetJsonArray("tables"):Length).
     END METHOD.
 

@@ -219,7 +219,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
 
   protected handleSessionSelect(sessionId: number | null): void {
     this.sessionStore.selectSession(sessionId);
-    void this.loadChosenSession(sessionId);
+    void this.refresh();
   }
 
   protected handleHideInactiveChange(hideInactive: boolean): void {
@@ -318,21 +318,6 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
 
     // The number of a session that ended can belong to someone else now, so check the chosen one first
     void (this.sessionStore.activeSessionId() === null ? this.statsService.refresh() : this.refresh());
-  }
-
-  // Loads the stats at once, and meanwhile checks that the session has not ended
-  private async loadChosenSession(sessionId: number | null): Promise<void> {
-    void this.statsService.refresh();
-    const sessionsRefresh = this.refreshSessions();
-    // This replaced a refresh that was still waiting for the sessions
-    this.loadingSessions.set(false);
-    const result = await sessionsRefresh;
-    if (result === 'failed' && sessionId !== null) {
-      this.rejectUncheckedSession();
-    } else if (result === 'loaded' && this.sessionStore.activeSessionId() !== sessionId) {
-      // It has ended, so all sessions are selected again
-      await this.statsService.refresh();
-    }
   }
 
   // The selected session may have ended, and its number may belong to someone else now
