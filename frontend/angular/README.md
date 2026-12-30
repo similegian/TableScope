@@ -42,6 +42,8 @@ GitHub Actions runs all of these on pull requests and on pushes to `main` that t
 
 ## Change the version
 
+This is the first step of [making a release](../../docs/releasing.md).
+
 The version is set only in `package.json`, and the app reads it from there. This changes it, and the copy that npm
 keeps in `package-lock.json`:
 
@@ -52,18 +54,6 @@ npm version 1.2.3 --no-git-tag-version
 Below the version, the header shows the commit that `npm run build` was run on and its date, for example
 `254c2db · 2026-12-30`. The hash ends in `-dirty` if tracked files had uncommitted changes. With
 `npm start` it shows `dev` instead.
-
-## Make a release
-
-Change the version in a pull request. After merging it, push a tag with the same version:
-
-```bash
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-GitHub Actions then runs the checks, builds the zip with [`package-release.sh`](../../scripts/package-release.sh) and creates a
-draft release. Try the zip on a PASOE instance before publishing it, because the backend has no automatic tests.
 
 ## Settings
 
