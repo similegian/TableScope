@@ -5,6 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The app is built from the files as they are, and the rest comes from the last commit. The zip must not mix the two
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Commit or remove your changes first:" >&2
+  git status --short >&2
+  exit 1
+fi
+
 version=$(node -p 'require("./frontend/angular/package.json").version')
 name="tablescope-pasoe-$version"
 dist=frontend/angular/dist/tablescope
