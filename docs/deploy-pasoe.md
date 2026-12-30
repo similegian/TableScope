@@ -74,7 +74,7 @@ including the `-T` part, which it replaces from the general `[AppServer.SessMgr]
 
 ## 3. Build the WAR
 
-Download `tablescope-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and unzip it on a
+Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and unzip it on a
 machine with OpenEdge. It contains the built app and the source of the API. In its folder:
 
 ```bash

@@ -45,6 +45,6 @@ jobs:
         run: |
           options=()
           case "$TAG" in v0.*) options+=(--prerelease) ;; esac
-          gh release create "$TAG" "release/tablescope-${TAG#v}.zip" --verify-tag --draft --title "TableScope ${TAG#v}" \
+          gh release create "$TAG" "release/tablescope-pasoe-${TAG#v}.zip" --verify-tag --draft --title "TableScope ${TAG#v}" \
             --generate-notes "${options[@]}" \
-            --notes "To install it, download \`tablescope-${TAG#v}.zip\` and follow [Deploying on PASOE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/deploy-pasoe.md). You need OpenEdge with PASOE, but not Node.js."
+            --notes "To install it, download \`tablescope-pasoe-${TAG#v}.zip\` and follow [Deploying on PASOE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/deploy-pasoe.md). You need OpenEdge with PASOE, but not Node.js."

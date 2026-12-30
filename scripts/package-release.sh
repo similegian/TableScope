@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds release/tablescope-<version>.zip: the built app and the source of the backend, in the folders where build.xml expects
-# them. It never contains a WAR, because that would include files that belong to Progress.
-# Run `npm ci` in frontend/angular first.
+# Builds release/tablescope-pasoe-<version>.zip, for installing TableScope on PASOE. It has the built app and the source of the
+# backend, in the folders where build.xml expects them. It never contains a WAR, because that would include files that belong
+# to Progress. Run `npm ci` in frontend/angular first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(node -p 'require("./frontend/angular/package.json").version')
-name="tablescope-$version"
+name="tablescope-pasoe-$version"
 dist=frontend/angular/dist/tablescope
 
 (cd frontend/angular && npm run build -- --base-href ./)
@@ -20,7 +20,7 @@ git archive HEAD LICENSE THIRD-PARTY-NOTICES.md docs/api-contract.md docs/deploy
 cp -R "$dist/." "release/$name/$dist"
 
 cat > "release/$name/README.md" <<EOF
-# TableScope $version
+# TableScope $version for PASOE
 
 To install it, follow [docs/deploy-pasoe.md](docs/deploy-pasoe.md). The app is already built, so go straight to \`proant\` in
 step 3.

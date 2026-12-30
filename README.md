@@ -43,7 +43,7 @@ base URL.
 
 ## Install it
 
-Download the zip from the [releases](https://github.com/similegian/TableScope/releases) and follow
+Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and follow
 [Deploying on PASOE](docs/deploy-pasoe.md). You need OpenEdge 12.8 with PASOE, but not Node.js.
 
 ## Find your way around
