@@ -135,6 +135,28 @@ CLASS data.TableStats:
     END METHOD.
 
     /*------------------------------------------------------------------------------
+      Purpose: Returns when a session connected, or ? if there is none.
+      Input:   piConnectId - external connection number (_Connect-Id)
+    ------------------------------------------------------------------------------*/
+    METHOD PUBLIC STATIC DATETIME-TZ GetSessionStart
+        ( INPUT pcDbLogicalName AS CHARACTER,
+          INPUT piConnectId     AS INTEGER ):
+
+        DEFINE VARIABLE hConnectBuffer AS HANDLE      NO-UNDO.
+        DEFINE VARIABLE dtSince        AS DATETIME-TZ NO-UNDO.
+
+        CREATE BUFFER hConnectBuffer FOR TABLE SUBSTITUTE("&1._Connect", pcDbLogicalName).
+        hConnectBuffer:FIND-FIRST("WHERE _Connect-Id = " + STRING(piConnectId), NO-LOCK) NO-ERROR.
+        dtSince = (IF hConnectBuffer:AVAILABLE THEN hConnectBuffer:BUFFER-FIELD("_Connect-Time-TZ"):BUFFER-VALUE ELSE ?).
+        RETURN dtSince.
+
+        FINALLY:
+            IF VALID-HANDLE(hConnectBuffer) THEN DELETE OBJECT hConnectBuffer NO-ERROR.
+        END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
       Purpose: Returns per-session table stats for a given database and connection.
       Input:   pcDbLogicalName - logical database name (LDBNAME value)
                piConnUsr       - internal connection number (_Connect-Usr), NOT _Connect-Id

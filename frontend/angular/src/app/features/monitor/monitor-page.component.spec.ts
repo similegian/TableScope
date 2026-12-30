@@ -369,12 +369,13 @@ describe('MonitorPageComponent', () => {
       expect(button('Refresh').disabled).toBe(false);
     });
 
-    it('loads a chosen session at once, replacing a refresh that waits for the sessions', async () => {
+    it('checks a chosen session before it loads its activity, replacing the refresh in progress', async () => {
       await open();
       server.sessionsDelay = 50;
       await click(button('Refresh'));
 
       await enter(dropDown('Session selector'), '7');
+      expect(server.refreshCount).toBe(1);
       expect(find('.monitor-page__refresh-status').textContent).toContain('Loading table activity…');
       expect(page.querySelector('.placeholder-page')).toBeNull();
       await shown('refresh 2');
@@ -382,6 +383,17 @@ describe('MonitorPageComponent', () => {
 
       expect(server.lastSessionId).toBe(7);
       expect(server.refreshCount).toBe(2);
+    });
+
+    it('does not load the activity of a chosen session that it cannot check', async () => {
+      await open();
+      server.sessionsAreDown = true;
+      server.sessionsDelay = 50;
+      await enter(dropDown('Session selector'), '7');
+      await shown('Could not check that the selected session is still connected');
+
+      expect(server.refreshCount).toBe(1);
+      expect(page.querySelector('.activity-table')).toBeNull();
     });
 
     it('still updates the session list when a session is chosen during a refresh', async () => {

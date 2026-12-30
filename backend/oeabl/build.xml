@@ -94,11 +94,12 @@
     <mkdir dir="${test.results.dir}"/>
 
     <PCTCreateBase dbName="testdb" destDir="${test.db.dir}" schemaFile="test/schema.df" dlcHome="${dlc}"/>
-    <!-- Counts only the first two tables of the schema -->
-    <exec executable="${dlc}/bin/_mprosrv" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/start.txt">
-      <env key="DLC" value="${dlc}"/>
-      <arg line="testdb -basetable 1 -tablerangesize 2"/>
-    </exec>
+    <!-- One of the tests checks that a restart counts as a new start, also after a reset of the statistics -->
+    <start-test-database/>
+    <test-database-command program="_proutil" arguments="-C zerostats"/>
+    <stop-test-database/>
+    <sleep seconds="2"/>
+    <start-test-database/>
 
     <!-- Does not stop the build if tests fail, so that the database is always shut down -->
     <ABLUnit destDir="${test.results.dir}" dlcHome="${dlc}" graphicalMode="false" failOnError="false">
@@ -112,10 +113,7 @@
       <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>
     </ABLUnit>
 
-    <exec executable="${dlc}/bin/_mprshut" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/stop.txt">
-      <env key="DLC" value="${dlc}"/>
-      <arg line="testdb -by"/>
-    </exec>
+    <stop-test-database/>
 
     <xmlproperty file="${test.results.dir}/results.xml" prefix="results"/>
     <fail message="No tests were run. See ${test.results.dir}/results.xml">
@@ -134,6 +132,30 @@
       </condition>
     </fail>
   </target>
+
+  <macrodef name="test-database-command">
+    <attribute name="program"/>
+    <attribute name="arguments"/>
+    <sequential>
+      <exec executable="${dlc}/bin/@{program}" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/@{program}.txt">
+        <env key="DLC" value="${dlc}"/>
+        <arg line="testdb @{arguments}"/>
+      </exec>
+    </sequential>
+  </macrodef>
+
+  <!-- Counts only the first two tables of the schema -->
+  <macrodef name="start-test-database">
+    <sequential>
+      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2"/>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="stop-test-database">
+    <sequential>
+      <test-database-command program="_mprshut" arguments="-by"/>
+    </sequential>
+  </macrodef>
 
   <!-- Changes a line of oeablSecurity.properties, and stops the build if that did not work -->
   <macrodef name="security-setting">

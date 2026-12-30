@@ -13,6 +13,13 @@ CLASS TableStatsTest:
         iMyUsr = _MyConnection._MyConn-UserId.
     END METHOD.
 
+    /* The build resets the statistics and then restarts the database, before the tests. Must stay the first test that needs that */
+    @Test.
+    METHOD PUBLIC VOID CountsFromTheRestartAfterAReset():
+        FIND FIRST _Connect NO-LOCK WHERE _Connect._Connect-Type = "BROK".
+        Assert:IsTrue(TableStats:GetCountingSince("testdb") GE _Connect._Connect-Time-TZ).
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID CountsEachKindOfActivity():
 

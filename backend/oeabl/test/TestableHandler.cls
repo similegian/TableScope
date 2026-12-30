@@ -11,6 +11,14 @@ CLASS TestableHandler INHERITS TableScopeHandler:
         GET.
         PRIVATE SET.
 
+    /* Something that happens while the handler reads the counters */
+    DEFINE PUBLIC PROPERTY StatisticsAreReset AS LOGICAL NO-UNDO
+        GET.
+        SET.
+    DEFINE PUBLIC PROPERTY SessionEnds AS LOGICAL NO-UNDO
+        GET.
+        SET.
+
     METHOD PUBLIC INTEGER Get
         ( INPUT pcUriTemplate AS CHARACTER,
           INPUT pcDbId        AS CHARACTER,
@@ -24,6 +32,19 @@ CLASS TestableHandler INHERITS TableScopeHandler:
 
     METHOD PUBLIC INTEGER Fail ( INPUT poError AS Progress.Lang.Error ):
         RETURN THIS-OBJECT:HandleException(poError, NEW FakeWebRequest("/api/health", "", "")).
+    END METHOD.
+
+    /* The first answer is from before the reset */
+    METHOD OVERRIDE PROTECTED DATETIME-TZ GetCountingSince ( INPUT pcDbId AS CHARACTER ):
+        IF THIS-OBJECT:StatisticsAreReset THEN DO:
+            THIS-OBJECT:StatisticsAreReset = FALSE.
+            RETURN ADD-INTERVAL(SUPER:GetCountingSince(pcDbId), -1, "hours").
+        END.
+        RETURN SUPER:GetCountingSince(pcDbId).
+    END METHOD.
+
+    METHOD OVERRIDE PROTECTED DATETIME-TZ GetSessionStart ( INPUT pcDbId AS CHARACTER, INPUT piSessionId AS INTEGER ):
+        RETURN (IF THIS-OBJECT:SessionEnds THEN ? ELSE SUPER:GetSessionStart(pcDbId, piSessionId)).
     END METHOD.
 
     METHOD OVERRIDE PROTECTED INTEGER WriteJsonResponse
