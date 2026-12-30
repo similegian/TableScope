@@ -15,7 +15,11 @@ import type { DisplayRow, SortDirection, SortMetric } from './monitor-table.type
           <p>Change the filter or turn off Hide inactive to see more tables.</p>
         } @else {
           <h2>No table activity available</h2>
-          <p>No table activity data is available for this database.</p>
+          @if (oneSession()) {
+            <p>The server has no numbers for the selected session. It may have just ended.</p>
+          } @else {
+            <p>No table activity data is available for this database.</p>
+          }
         }
       </section>
     } @else {
@@ -75,6 +79,7 @@ import type { DisplayRow, SortDirection, SortMetric } from './monitor-table.type
 export class ActivityTableComponent {
   readonly rows = input.required<readonly DisplayRow[]>();
   readonly loading = input<boolean>(false);
+  readonly oneSession = input<boolean>(false);
   readonly filteredRowCount = input.required<number>();
   readonly totalRowCount = input<number>(0);
   readonly sortMetric = input.required<SortMetric>();

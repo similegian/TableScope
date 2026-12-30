@@ -76,6 +76,8 @@ CLASS TableScopeHandlerTest:
         Assert:IsTrue(oSession:Has("username")).
         Assert:IsTrue(oSession:GetInteger("pid") GT 0).
         AssertUtc(oSession:GetCharacter("started_at")).
+        /* The tests use shared memory */
+        Assert:IsFalse(oSession:Has("client_address")).
 
     END METHOD.
 

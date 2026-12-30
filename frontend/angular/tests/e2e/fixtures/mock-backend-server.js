@@ -27,7 +27,8 @@ const defaultSessions = [
   },
   {
     session_id: 202,
-    username: 'batch-user'
+    username: 'batch-user',
+    client_address: '192.168.1.20'
   }
 ];
 

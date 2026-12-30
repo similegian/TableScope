@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { DatabaseStoreService } from './database-store.service';
+import { describeRequestFailure } from './request-failure.utility';
 import { ServerStoreService, type ServerEntry } from './server-store.service';
 import { getSessionsFromResponse } from './session-response.utility';
 import { SessionStoreService } from './session-store.service';
@@ -46,8 +47,8 @@ export class StartupNavigationService {
     let destination = '/servers';
     try {
       destination = await this.restoreFrom(server, attempt);
-    } catch {
-      this.fail(attempt, `Could not connect to "${server.name}".`);
+    } catch (error) {
+      this.fail(attempt, `Could not connect to "${server.name}". ${describeRequestFailure(error)}`);
     }
 
     if (attempt === this.attempt) {

@@ -69,8 +69,17 @@ was written by [Claude Code](https://claude.com/claude-code). The ideas, the dec
 
 ## Security
 
-TableScope has no authentication. Restrict access through your own infrastructure. See
-[known limitations](docs/product.md#known-limitations).
+TableScope is a diagnostic tool for developers and database administrators. It is made for development and test environments, and for
+use inside your own network. It only reads statistics: it never changes your database, and never shows what is in your tables.
+
+To keep it easy to set up, it has no login. Anyone who can reach it can see table names and their activity, and who is connected: user
+names, process IDs and client addresses. So:
+
+- **Run it on a network you trust,** and do not make it reachable from the internet.
+- **For shared or production servers,** put your own access control in front of the app and its API, such as a firewall or a reverse
+  proxy with a login.
+
+See also the [known limitations](docs/product.md#known-limitations).
 
 ## License
 

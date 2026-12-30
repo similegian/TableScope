@@ -21,7 +21,7 @@ the address.
 - **A PASOE instance,** new or existing. `$CATALINA_BASE` below is its folder. For one that already runs other
   applications, read [Using an existing instance](#using-an-existing-instance) first.
 - **Restricted network access.** TableScope has no login. Anyone who can reach the port can see table names, activity,
-  user names and process IDs. Allow only trusted machines.
+  user names, process IDs and client addresses. Allow only trusted machines, and do not make it reachable from the internet.
 
 The commands are for Unix. On Windows, use `tcman.bat`, `%CATALINA_BASE%` and `%DLC%`.
 
@@ -175,7 +175,7 @@ Users get the new version when they reload the page.
   that this ABL application is connected to, to anyone who can open it.
 - **Keeping it apart:** to give TableScope its own agents and connections, deploy it under an ABL application of its own, by
   adding a name at the end of the deploy command in step 4. The database connection then goes into the section
-  `[AppServer.SessMgr.<that name>]`, after deploying. This has not been tried yet.
+  `[AppServer.SessMgr.<that name>]`, after deploying.
 - **Folder names:** Windows ignores upper and lower case in them, so `tablescope` cannot be deployed next to an older
   `TableScope`. Undeploy that first.
 

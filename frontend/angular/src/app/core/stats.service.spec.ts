@@ -252,7 +252,7 @@ describe('StatsService', () => {
         })
       );
       expect(service.isStale()).toBe(true);
-      expect(service.errorMessage()).toBe('Could not refresh table activity data.');
+      expect(service.errorMessage()).toContain('Could not refresh table activity data.');
     } finally {
       consoleErrorSpy.mockRestore();
     }
@@ -272,7 +272,7 @@ describe('StatsService', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith('Stats refresh response was malformed.', expect.any(TypeError));
       expect(service.isStale()).toBe(true);
-      expect(service.errorMessage()).toBe('Could not refresh table activity data.');
+      expect(service.errorMessage()).toContain('Could not refresh table activity data.');
     } finally {
       consoleErrorSpy.mockRestore();
     }
@@ -299,7 +299,7 @@ describe('StatsService', () => {
 
     expect(log).toHaveBeenCalledWith('Stats refresh response was malformed.', expect.any(TypeError));
     expect([service.isStale(), service.errorMessage(), service.lastSuccessfulRefreshAt()])
-      .toEqual([true, 'Could not refresh table activity data.', 'first']);
+      .toEqual([true, 'Could not refresh table activity data. The server sent an answer that the app does not understand.', 'first']);
     expect(service.rows()).toEqual([{ ...customer, total: 10 }]);
   });
 

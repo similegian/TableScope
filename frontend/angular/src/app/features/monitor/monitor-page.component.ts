@@ -106,6 +106,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         <app-activity-table
           [rows]="pagedRows()"
           [loading]="loading()"
+          [oneSession]="sessionStore.activeSessionId() !== null"
           [filteredRowCount]="filteredRows().length"
           [totalRowCount]="statsService.rows().length"
           [sortMetric]="sortMetricState()"

@@ -140,7 +140,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
 
         DO WHILE NOT hQuery:QUERY-OFF-END:
             oDatabase = NEW JsonObject().
-            oDatabase:Add("db_id",    OpenEdge.Net.URI:EncodePath(hDb:BUFFER-FIELD("db_id"):BUFFER-VALUE)).
+            oDatabase:Add("db_id",    hDb:BUFFER-FIELD("db_id"):BUFFER-VALUE).
             oDatabase:Add("label",    hDb:BUFFER-FIELD("db_name"):BUFFER-VALUE).
             oDatabase:Add("type",     hDb:BUFFER-FIELD("db_type"):BUFFER-VALUE).
             oDatabase:Add("platform", "OpenEdge").
@@ -229,7 +229,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
     /*------------------------------------------------------------------------------
       Purpose: GET /api/databases/{db_id}/sessions
       Notes:   session_id maps to _Connect-Id (external, stable).
-               Optional fields (pid, client_type, started_at) omitted when empty.
+               Optional fields (pid, client_type, client_address, started_at) omitted when empty.
     ------------------------------------------------------------------------------*/
     METHOD PRIVATE INTEGER ServeSessions
         ( INPUT pcDbId AS CHARACTER ):
@@ -242,6 +242,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
         DEFINE VARIABLE hQuery       AS HANDLE     NO-UNDO.
         DEFINE VARIABLE iPid         AS INTEGER    NO-UNDO.
         DEFINE VARIABLE cClientType  AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE cAddress     AS CHARACTER  NO-UNDO.
         DEFINE VARIABLE dtSince      AS DATETIME-TZ NO-UNDO.
 
         oSessions = NEW JsonArray().
@@ -273,6 +274,11 @@ CLASS TableScopeHandler INHERITS WebHandler:
             cClientType = hConn:BUFFER-FIELD("client_type"):BUFFER-VALUE.
             IF cClientType NE "" AND cClientType NE ? THEN
                 oSession:Add("client_type", cClientType).
+
+            /* Optional: client_address - omit if unknown, as for clients that use shared memory */
+            cAddress = hConn:BUFFER-FIELD("ip_address"):BUFFER-VALUE.
+            IF cAddress NE "" AND cAddress NE ? THEN
+                oSession:Add("client_address", cAddress).
 
             /* Optional: started_at - omit if unknown */
             dtSince = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
