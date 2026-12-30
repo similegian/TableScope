@@ -64,6 +64,24 @@ CLASS TableStatsTest:
 
     END METHOD.
 
+    @Test.
+    METHOD PUBLIC VOID KnowsWhenCountingStarted():
+
+        DEFINE VARIABLE dtBefore AS DATETIME-TZ    NO-UNDO.
+        DEFINE VARIABLE iNow     AS INT64 EXTENT 4 NO-UNDO.
+
+        dtBefore = TableStats:GetCountingSince("testdb").
+        Assert:IsTrue(dtBefore LE NOW).
+
+        ChangeCustomers().
+        OS-COMMAND SILENT VALUE(SUBSTITUTE('"&1/bin/_proutil" "&2" -C zerostats', OS-GETENV("DLC"), PDBNAME("testdb"))).
+
+        Assert:IsTrue(TableStats:GetCountingSince("testdb") GT dtBefore).
+        iNow = Counters(TableStats:GetDbStats("testdb"), "customer").
+        Assert:Equals(INT64(0), iNow[2]).
+
+    END METHOD.
+
     METHOD PRIVATE VOID ChangeCustomers():
 
         DEFINE VARIABLE i AS INTEGER NO-UNDO.

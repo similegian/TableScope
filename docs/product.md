@@ -26,6 +26,7 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - Choosing another server, database or session clears the data and starts new baselines.
 - If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
   different one.
+- If the app cannot check that the selected session is still the same one, it keeps the last data, marks it as stale and says why.
 
 ### Numbers
 
@@ -37,7 +38,9 @@ All figures are changes since a baseline, never raw counters.
 | Since Last Refresh | The refresh before this one |
 | Since Database Start | The start of the database, or of the selected session |
 
-- A counter that goes down counts as no activity.
+- If the database starts counting again, after a restart or a reset of its statistics, the app starts new baselines at zero and says
+  so. The notice stays until the next Reset.
+- A counter that goes down otherwise counts as no activity.
 - Zero is shown as a dash.
 - Tables that the database does not count say "not counted", and a notice says how many there are, even if they are hidden.
 
@@ -74,7 +77,8 @@ nothing about now.
 
 **Old data stays when the server is gone.** An empty screen says nothing. The last numbers may help to find the problem.
 
-**The baseline stays after an outage.** Resetting it would silently hide what happened meanwhile. The user can reset it.
+**The baseline stays after an outage.** Resetting it would silently hide what happened meanwhile. The user can reset it. Only if the
+database started counting again is the old baseline useless, because activity would look like none until the old numbers are passed.
 
 **At least 5 seconds between refreshes.** Each one costs the monitored database a little.
 
@@ -91,8 +95,8 @@ session to a new one, and the app must not show one as the other.
 
 - **No login.** Anyone who can reach the server sees table names, activity, user names and process IDs. Restrict access through
   the network.
-- **Restarted databases.** Their counters start again at zero. The app cannot tell, and shows no activity until the old numbers are
-  passed. Reset the baseline after a restart.
+- **Restarted databases, on servers that do not send `counting_since`.** The app cannot tell that the counters started again at zero,
+  and shows no activity until the old numbers are passed. Reset the baseline after a restart. The OpenEdge server sends it.
 - **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See
   [Deploying on PASOE](deploy-pasoe.md#1-count-every-table).
 - **Settings do not move** between browsers or computers.

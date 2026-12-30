@@ -33,6 +33,10 @@ export interface TableStatsResponseRow {
 
 export interface TableStatsResponse {
   timestamp: string;
+  // When the counters last started at zero
+  counting_since?: string;
+  // The start of the session that the counters belong to, if they are of one session
+  session_started_at?: string;
   tables: TableStatsResponseRow[];
 }
 

@@ -85,8 +85,15 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         </div>
       }
 
+      @if (statsService.countingRestartedAt(); as countingRestartedAt) {
+        <p class="monitor-page__notice" role="status">
+          The database started counting again at {{ countingRestartedAt | formatTimestamp }}, after a restart or a reset of its
+          statistics. Earlier activity is not included.
+        </p>
+      }
+
       @if (notCountedTables() > 0) {
-        <p class="not-counted-notice">
+        <p class="monitor-page__notice">
           The database does not count the activity of {{ notCountedTables() }} of {{ statsService.rows().length }} tables. In
           OpenEdge, <code>-tablerangesize</code> sets how many it counts.
         </p>
@@ -186,8 +193,15 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected async refresh(): Promise<void> {
     // The sessions come first, because the selected one may have ended
     this.loadingSessions.set(true);
-    if (await this.refreshSessions()) {
-      this.loadingSessions.set(false);
+    const result = await this.refreshSessions();
+    if (result === 'replaced') {
+      return;
+    }
+
+    this.loadingSessions.set(false);
+    if (result === 'failed' && this.sessionStore.activeSessionId() !== null) {
+      this.rejectUncheckedSession();
+    } else {
       await this.statsService.refresh();
     }
   }
@@ -310,30 +324,40 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
     const sessionsRefresh = this.refreshSessions();
     // This replaced a refresh that was still waiting for the sessions
     this.loadingSessions.set(false);
-    if (await sessionsRefresh && this.sessionStore.activeSessionId() !== sessionId) {
+    const result = await sessionsRefresh;
+    if (result === 'failed' && sessionId !== null) {
+      this.rejectUncheckedSession();
+    } else if (result === 'loaded' && this.sessionStore.activeSessionId() !== sessionId) {
       // It has ended, so all sessions are selected again
       await this.statsService.refresh();
     }
   }
 
-  // Returns false if a newer request took over or the page was closed
-  private async refreshSessions(): Promise<boolean> {
+  // The selected session may have ended, and its number may belong to someone else now
+  private rejectUncheckedSession(): void {
+    this.statsService.rejectRefresh('Could not check that the selected session is still connected, so its activity was not refreshed.');
+  }
+
+  // Replaced means that a newer request took over or the page was closed
+  private async refreshSessions(): Promise<'loaded' | 'failed' | 'replaced'> {
     this.sessionsAttempt += 1;
     const attempt = this.sessionsAttempt;
     const activeServer = this.serverStore.activeServer();
     const activeDatabase = this.databaseStore.activeDatabase();
     if (activeServer === null || activeDatabase === null) {
-      return true;
+      return 'loaded';
     }
 
     try {
       const response = await firstValueFrom(this.apiService.getSessions(activeServer.baseUrl, activeDatabase.db_id));
-      if (attempt === this.sessionsAttempt) {
-        this.sessionStore.setSessions(getSessionsFromResponse(response));
+      if (attempt !== this.sessionsAttempt) {
+        return 'replaced';
       }
+      this.sessionStore.setSessions(getSessionsFromResponse(response));
+      return 'loaded';
     } catch {
       // The current list stays
+      return attempt === this.sessionsAttempt ? 'failed' : 'replaced';
     }
-    return attempt === this.sessionsAttempt;
   }
 }

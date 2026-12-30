@@ -162,6 +162,7 @@ const BASE_TABLES = {
 
 // Counters grow each request to simulate live activity
 const counters = JSON.parse(JSON.stringify(BASE_TABLES));
+const COUNTING_SINCE = nowIso();
 
 function tickCounters(dbId) {
   for (const table of counters[dbId]) {
@@ -219,6 +220,7 @@ function handleStats(res, dbId, sessionId) {
   tickCounters(dbId);
 
   let tables = counters[dbId];
+  let sessionStartedAt;
 
   if (sessionId) {
     const sid = parseInt(sessionId, 10);
@@ -226,8 +228,9 @@ function handleStats(res, dbId, sessionId) {
     const session = sessions.find((s) => s.session_id === sid);
     if (!session) {
       // Session not found — return empty tables (session may have ended)
-      return send(res, 200, { timestamp: nowIso(), tables: [] });
+      return send(res, 200, { timestamp: nowIso(), counting_since: COUNTING_SINCE, tables: [] });
     }
+    sessionStartedAt = session.started_at;
     // Like a real server, return every table. This session has used only half of them, and less than all sessions together
     tables = tables.map((table, i) => {
       const share = i % 2 === sid % 2 ? 0.3 : 0;
@@ -241,7 +244,8 @@ function handleStats(res, dbId, sessionId) {
     });
   }
 
-  send(res, 200, { timestamp: nowIso(), tables });
+  // JSON leaves out what is undefined
+  send(res, 200, { timestamp: nowIso(), counting_since: COUNTING_SINCE, session_started_at: sessionStartedAt, tables });
 }
 
 function handleSessions(res, dbId) {

@@ -48,6 +48,8 @@ CLASS TableScopeHandlerTest:
 
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
         AssertUtc(oHandler:Body:GetCharacter("timestamp")).
+        AssertUtc(oHandler:Body:GetCharacter("counting_since")).
+        Assert:IsFalse(oHandler:Body:Has("session_started_at")).
         Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
 
         oTable = FindTable("customer").
@@ -66,30 +68,30 @@ CLASS TableScopeHandlerTest:
     @Test.
     METHOD PUBLIC VOID Sessions():
 
-        DEFINE VARIABLE oSessions AS JsonArray  NO-UNDO.
-        DEFINE VARIABLE oSession  AS JsonObject NO-UNDO.
-        DEFINE VARIABLE i         AS INTEGER    NO-UNDO.
-        DEFINE VARIABLE lFound    AS LOGICAL    NO-UNDO.
+        DEFINE VARIABLE oSession AS JsonObject NO-UNDO.
 
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/sessions", "testdb", "")).
 
-        oSessions = oHandler:Body:GetJsonArray("sessions").
-        DO i = 1 TO oSessions:Length:
-            oSession = oSessions:GetJsonObject(i).
-            IF oSession:GetInteger("session_id") NE iMySession THEN NEXT.
-            lFound = TRUE.
-            Assert:IsTrue(oSession:Has("username")).
-            Assert:IsTrue(oSession:GetInteger("pid") GT 0).
-            AssertUtc(oSession:GetCharacter("started_at")).
-        END.
-        Assert:IsTrue(lFound).
+        oSession = FindMySession().
+        Assert:IsTrue(oSession:Has("username")).
+        Assert:IsTrue(oSession:GetInteger("pid") GT 0).
+        AssertUtc(oSession:GetCharacter("started_at")).
 
     END METHOD.
 
     @Test.
     METHOD PUBLIC VOID StatsOfOneSession():
+
+        DEFINE VARIABLE cStartedAt AS CHARACTER NO-UNDO.
+
         Assert:Equals(200, GetSessionStats(STRING(iMySession))).
         Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+
+        /* Clients compare it with the list of sessions */
+        cStartedAt = oHandler:Body:GetCharacter("session_started_at").
+        oHandler:Get("/api/databases/~{db_id~}/sessions", "testdb", "").
+        Assert:Equals(FindMySession():GetCharacter("started_at"), cStartedAt).
+
     END METHOD.
 
     @Test.
@@ -140,6 +142,20 @@ CLASS TableScopeHandlerTest:
 
     METHOD PRIVATE INTEGER GetSessionStats ( INPUT pcSessionId AS CHARACTER ):
         RETURN oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "?session_id=" + pcSessionId).
+    END METHOD.
+
+    METHOD PRIVATE JsonObject FindMySession():
+
+        DEFINE VARIABLE oSessions AS JsonArray NO-UNDO.
+        DEFINE VARIABLE i         AS INTEGER   NO-UNDO.
+
+        oSessions = oHandler:Body:GetJsonArray("sessions").
+        DO i = 1 TO oSessions:Length:
+            IF oSessions:GetJsonObject(i):GetInteger("session_id") EQ iMySession THEN
+                RETURN oSessions:GetJsonObject(i).
+        END.
+        UNDO, THROW NEW Progress.Lang.AppError("My session is missing", 0).
+
     END METHOD.
 
     METHOD PRIVATE JsonObject FindTable ( INPUT pcTable AS CHARACTER ):

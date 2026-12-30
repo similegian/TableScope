@@ -26,12 +26,20 @@ class FakeServer {
   public refreshCount = 0;
   public sessionsCount = 0;
   public lastSessionId: number | null | undefined;
+  public countingSince: string | undefined;
+  // The start of the session that has the chosen number, if the server sends it
+  public sessionStartedAt: string | undefined;
 
   public getTableStats(sessionId: number | null | undefined): Observable<TableStatsResponse> {
     this.lastSessionId = sessionId;
     return this.answer(this.statsAreDown, () => {
       this.refreshCount += 1;
-      return { timestamp: `refresh ${String(this.refreshCount)}`, tables: this.tables };
+      return {
+        timestamp: `refresh ${String(this.refreshCount)}`,
+        tables: this.tables,
+        ...(this.countingSince !== undefined && { counting_since: this.countingSince }),
+        ...(this.sessionStartedAt !== undefined && { session_started_at: this.sessionStartedAt })
+      };
     }, this.statsDelay);
   }
 
@@ -165,15 +173,15 @@ describe('MonitorPageComponent', () => {
       expect(tableNames()).toEqual(['customer', 'idle', 'order']);
       expect(texts('tr:nth-child(2) td .metric-value')).toEqual(['—', '—', '—', '—', '—']);
       expect(texts('tr:nth-child(3) td')).toEqual(['not counted']);
-      expect(find('.not-counted-notice').textContent).toContain('1 of 3 tables');
+      expect(find('.monitor-page__notice').textContent).toContain('1 of 3 tables');
 
       await click(find('.toggle-label input'));
       expect(tableNames()).toEqual(['customer']);
-      expect(find('.not-counted-notice').textContent).toContain('1 of 3 tables');
+      expect(find('.monitor-page__notice').textContent).toContain('1 of 3 tables');
 
       server.tables = [table('customer', 100), table('idle', 0)];
       await refresh();
-      expect(page.querySelector('.not-counted-notice')).toBeNull();
+      expect(page.querySelector('.monitor-page__notice')).toBeNull();
     });
 
     it('says so when the database reports no activity', async () => {
@@ -270,6 +278,46 @@ describe('MonitorPageComponent', () => {
 
       expect(find('.monitor-page__timestamp-bar').textContent).toContain('Since Database Start');
       expect(tableNames()).toEqual(['customer', 'idle']);
+    });
+  });
+
+  describe('when the database starts counting again', () => {
+    const notice = 'The database started counting again';
+
+    beforeEach(async () => {
+      server.countingSince = '2026-03-08T06:00:00Z';
+      server.tables = [table('customer', 100_000)];
+      await open();
+      await click(button('Reset'));
+    });
+
+    it.each([
+      ['since_reset', 'Since Reset'],
+      ['since_last_refresh', 'Since Last Refresh']
+    ])('shows the activity since then in the window %s', async (comparisonWindow, label) => {
+      await enter(dropDown('Comparison window'), comparisonWindow);
+      await shown(`Window: ${label}`);
+
+      server.countingSince = '2026-03-08T07:00:00Z';
+      server.tables = [table('customer', 2000)];
+      await refresh();
+      expect(texts('.metric-cell--reads .metric-value')).toEqual(['2,000']);
+      expect(page.textContent).toContain(notice);
+    });
+
+    it('says so until the next reset', async () => {
+      await refresh();
+      expect(page.textContent).not.toContain(notice);
+
+      server.countingSince = '2026-03-08T07:00:00Z';
+      await refresh();
+      await refresh();
+      expect(page.textContent).toContain(notice);
+
+      await click(button('Reset'));
+      expect(page.textContent).not.toContain(notice);
+      await refresh();
+      expect(page.textContent).not.toContain(notice);
     });
   });
 
@@ -377,6 +425,53 @@ describe('MonitorPageComponent', () => {
       await refresh();
 
       expect(texts('select[aria-label="Session selector"] option')).toEqual(['All sessions', '7 · app']);
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('keeps the last data as stale when it cannot check the chosen session', async () => {
+      await open();
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+
+      server.sessionsAreDown = true;
+      server.tables = [table('customer', 999)];
+      await click(button('Refresh'));
+      await shown('Could not check that the selected session is still connected');
+      expect(server.refreshCount).toBe(2);
+      expect(texts('.metric-cell--reads .metric-value')).toEqual(['100', '—']);
+      expect(TestBed.inject(FooterService).state()?.isStale).toBe(true);
+
+      server.sessionsAreDown = false;
+      await refresh();
+      expect(texts('.metric-cell--reads .metric-value')).toEqual(['999']);
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('does not show all sessions as the restored one when it cannot check that', async () => {
+      const sessionStore = TestBed.inject(SessionStoreService);
+      sessionStore.setSessions(server.sessions);
+      sessionStore.selectSession(7);
+      server.sessionsAreDown = true;
+
+      fixture = TestBed.createComponent(MonitorPageComponent);
+      page = fixture.nativeElement as HTMLElement;
+      await shown('Could not check that the selected session is still connected');
+      expect(server.refreshCount).toBe(0);
+    });
+
+    it('rejects the activity of another session that got the number after the check', async () => {
+      server.sessions = [{ session_id: 7, username: 'app', started_at: '2026-03-08T07:00:00Z' }];
+      await open();
+      server.sessionStartedAt = '2026-03-08T07:00:00Z';
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+
+      server.sessionStartedAt = '2026-03-08T07:30:00Z';
+      server.tables = [table('customer', 999)];
+      await click(button('Refresh'));
+      await shown('its number belongs to another one now');
+      expect(texts('.metric-cell--reads .metric-value')).toEqual(['100', '—']);
     });
   });
 

@@ -67,6 +67,25 @@ CLASS data.TableStats:
     END METHOD.
 
     /*------------------------------------------------------------------------------
+      Purpose: Returns when the statistics of a database last started at zero.
+      Notes:   That is its start, or a later PROUTIL -C zerostats.
+    ------------------------------------------------------------------------------*/
+    METHOD PUBLIC STATIC DATETIME-TZ GetCountingSince
+        ( INPUT pcDbLogicalName AS CHARACTER ):
+
+        DEFINE VARIABLE hStatusBuffer AS HANDLE NO-UNDO.
+
+        CREATE BUFFER hStatusBuffer FOR TABLE SUBSTITUTE("&1._DbStatus", pcDbLogicalName).
+        hStatusBuffer:FIND-FIRST("", NO-LOCK).
+        RETURN hStatusBuffer:BUFFER-FIELD("_DbStatus-ZeroStatsDate-TZ"):BUFFER-VALUE.
+
+        FINALLY:
+            IF VALID-HANDLE(hStatusBuffer) THEN DELETE OBJECT hStatusBuffer NO-ERROR.
+        END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
       Purpose: Returns all active connections for a database.
       Returns: ttConnection temp-table handle.
       Notes:   connect_id = _Connect-Id  (external, used as session_id in the API)
