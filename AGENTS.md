@@ -32,8 +32,8 @@ npm run test:e2e
 npm run build
 ```
 
-The backend has no automatic tests. Changes there have to be tried on a PASOE instance, so say so if that was not possible.
-See `backend/oeabl/README.md`.
+For the backend, run `$DLC/bin/proant test` in `backend/oeabl`. It needs OpenEdge, so GitHub does not run it. The tests do not
+cover PASOE itself, so try changes on an instance too. Say so if either was not possible. See `backend/oeabl/README.md`.
 
 ## Conventions
 

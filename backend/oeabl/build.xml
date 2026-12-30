@@ -87,6 +87,49 @@
     <echo unless:set="has.app">Built ${build.dir}/TableScope.war with the API only, because there is no app in ${app.dir}</echo>
   </target>
 
+  <target name="test" depends="compile" description="Runs the tests with a temporary database">
+    <property name="test.db.dir" location="${build.dir}/testdb"/>
+    <property name="test.results.dir" location="${build.dir}/test-results"/>
+    <mkdir dir="${test.db.dir}"/>
+    <mkdir dir="${test.results.dir}"/>
+
+    <PCTCreateBase dbName="testdb" destDir="${test.db.dir}" schemaFile="test/schema.df" dlcHome="${dlc}"/>
+    <!-- Counts only the first two tables of the schema -->
+    <exec executable="${dlc}/bin/_mprosrv" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/start.txt">
+      <env key="DLC" value="${dlc}"/>
+      <arg line="testdb -basetable 1 -tablerangesize 2"/>
+    </exec>
+
+    <!-- Does not stop the build if tests fail, so that the database is always shut down -->
+    <ABLUnit destDir="${test.results.dir}" dlcHome="${dlc}" graphicalMode="false" failOnError="false">
+      <fileset dir="test" includes="*Test.cls"/>
+      <propath>
+        <pathelement path="test"/>
+        <pathelement path="${build.dir}/rcode"/>
+        <pathelement path="${dlc}/tty/netlib/OpenEdge.Net.pl"/>
+      </propath>
+      <env key="DLC" value="${dlc}"/>
+      <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>
+    </ABLUnit>
+
+    <exec executable="${dlc}/bin/_mprshut" dir="${test.db.dir}" output="${test.db.dir}/stop.txt">
+      <env key="DLC" value="${dlc}"/>
+      <arg line="testdb -by"/>
+    </exec>
+
+    <xmlproperty file="${test.results.dir}/results.xml" prefix="results"/>
+    <fail message="Tests failed. See ${test.results.dir}/results.xml">
+      <condition>
+        <not>
+          <and>
+            <equals arg1="${results.testsuites(failures)}" arg2="0"/>
+            <equals arg1="${results.testsuites(errors)}" arg2="0"/>
+          </and>
+        </not>
+      </condition>
+    </fail>
+  </target>
+
   <!-- Changes a line of oeablSecurity.properties, and stops the build if that did not work -->
   <macrodef name="security-setting">
     <attribute name="name"/>
