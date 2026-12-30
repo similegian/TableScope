@@ -6,7 +6,7 @@ import { takeUntil } from 'rxjs/operators';
 import { ApiService, type TableStatsResponseRow } from './api.service';
 import { DatabaseStoreService } from './database-store.service';
 import { ServerStoreService } from './server-store.service';
-import { SessionStoreService } from './session-store.service';
+import { SessionStoreService, type SessionEntry } from './session-store.service';
 
 export type ComparisonWindow = 'since_reset' | 'since_last_refresh' | 'since_database_start';
 
@@ -84,6 +84,11 @@ function createDeltaRows(
   return deltaRows;
 }
 
+// Databases give the number of an ended session to a new one. False if either start is unknown
+function isOtherSession(selected: SessionEntry | null, startedAt: string | undefined): boolean {
+  return selected?.started_at !== undefined && startedAt !== undefined && selected.started_at !== startedAt;
+}
+
 function createEmptySnapshot(): readonly TableSnapshotRow[] {
   return [];
 }
@@ -105,6 +110,8 @@ export class StatsService {
   private readonly staleState = signal(false);
   private readonly errorMessageState = signal<string | null>(null);
   private readonly lastSuccessfulRefreshAtState = signal<string | null>(null);
+  private readonly countingRestartedAtState = signal<string | null>(null);
+  private countingSince: string | null = null;
   // Cancels the request in progress
   private readonly cancelRequest = new Subject<void>();
   private shownSelection: string | null = null;
@@ -116,6 +123,8 @@ export class StatsService {
   public readonly isStale = this.staleState.asReadonly();
   public readonly errorMessage = this.errorMessageState.asReadonly();
   public readonly lastSuccessfulRefreshAt = this.lastSuccessfulRefreshAtState.asReadonly();
+  // Set if the database started counting again while its activity was shown, until the next reset
+  public readonly countingRestartedAt = this.countingRestartedAtState.asReadonly();
 
   public constructor() {
     effect(() => {
@@ -161,8 +170,14 @@ export class StatsService {
         throw new TypeError('Invalid stats timestamp.');
       }
 
+      if (isOtherSession(activeSession, response.session_started_at)) {
+        this.rejectRefresh('The selected session has ended, and its number belongs to another one now.');
+        return;
+      }
+
       const tables = response.tables.map((row) => parseTableRow(row));
       this.lastRefreshBaselineState.set(this.currentRowsState());
+      this.checkCountingSince(response.counting_since ?? null);
       this.currentRowsState.set(tables);
       this.lastSuccessfulRefreshAtState.set(response.timestamp);
       this.staleState.set(false);
@@ -175,8 +190,17 @@ export class StatsService {
     this.loadingState.set(false);
   }
 
+  // Keeps the last data as stale, because newer data is not there or may be of something else
+  public rejectRefresh(message: string): void {
+    this.cancelRequest.next();
+    this.loadingState.set(false);
+    this.staleState.set(true);
+    this.errorMessageState.set(message);
+  }
+
   public resetBaseline(): void {
     this.resetBaselineState.set(this.currentRowsState());
+    this.countingRestartedAtState.set(null);
   }
 
   public setComparisonWindow(comparisonWindow: ComparisonWindow): void {
@@ -193,7 +217,19 @@ export class StatsService {
     this.staleState.set(false);
     this.errorMessageState.set(null);
     this.lastSuccessfulRefreshAtState.set(null);
+    this.countingRestartedAtState.set(null);
+    this.countingSince = null;
     this.cancelRequest.next();
+  }
+
+  // Compared with counters from before a restart, new activity would look like none
+  private checkCountingSince(countingSince: string | null): void {
+    if (countingSince !== null && this.countingSince !== null && countingSince !== this.countingSince) {
+      this.resetBaselineState.set(createEmptySnapshot());
+      this.lastRefreshBaselineState.set(createEmptySnapshot());
+      this.countingRestartedAtState.set(countingSince);
+    }
+    this.countingSince = countingSince ?? this.countingSince;
   }
 
   private clearWhenSelectionChanged(): void {

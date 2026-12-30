@@ -45,6 +45,7 @@ The counters of every table, for all sessions together. The server neither sorts
 ```json
 {
   "timestamp": "2024-03-01T14:22:00Z",
+  "counting_since": "2024-03-01T06:00:00Z",
   "tables": [
     { "table_name": "customer", "reads": 12450, "creates": 320, "updates": 89, "deletes": 12 }
   ]
@@ -54,6 +55,7 @@ The counters of every table, for all sessions together. The server neither sorts
 | Field | Required | Meaning |
 |---|---|---|
 | `timestamp` | Yes | When the counters were read |
+| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters. Without it, clients cannot notice a restart, so send it if possible |
 | `tables` | Yes | May be empty |
 | `table_name` | Yes | Name of the table, unique in the list |
 | `reads`, `creates`, `updates`, `deletes` | Yes | Totals since the database started. Integers of 0 or more |
@@ -63,6 +65,10 @@ The counters of every table, for all sessions together. The server neither sorts
 
 The same, for one session since it connected. `N` is a `session_id` from the list of sessions. If the database numbers sessions
 differently inside, the server translates.
+
+The response also has `session_started_at`, if the server knows it: the `started_at` of the session that the counters belong to, in
+exactly the same form as in the list of sessions. If it is not the one that the client asked for, that session has ended and the
+number belongs to another one. Clients must not show the counters then.
 
 If there is no such session, or the database has no counters per session, `tables` is empty. That is not an error.
 

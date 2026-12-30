@@ -175,8 +175,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
         hTables = data.TableStats:GetDbStats(pcDbId).
         oTables = THIS-OBJECT:BuildTablesArray(hTables).
 
-        oBody = NEW JsonObject().
-        oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
+        oBody = THIS-OBJECT:NewStatsBody(pcDbId).
         oBody:Add("tables",    oTables).
 
         RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
@@ -198,6 +197,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
         DEFINE VARIABLE hConn        AS HANDLE     NO-UNDO.
         DEFINE VARIABLE hTables      AS HANDLE     NO-UNDO.
         DEFINE VARIABLE iConnUsr     AS INTEGER    NO-UNDO.
+        DEFINE VARIABLE dtSince      AS DATETIME-TZ NO-UNDO.
 
         /* Translate external session_id (_Connect-Id) to internal _Connect-Usr */
         hConnections = data.TableStats:GetDbConnections(pcDbId).
@@ -206,18 +206,20 @@ CLASS TableScopeHandler INHERITS WebHandler:
 
         IF NOT hConn:AVAILABLE THEN DO:
             /* Session not found - return empty tables array, not an error */
-            oBody = NEW JsonObject().
-            oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
+            oBody = THIS-OBJECT:NewStatsBody(pcDbId).
             oBody:Add("tables",    NEW JsonArray()).
             RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
         END.
 
         iConnUsr = hConn:BUFFER-FIELD("usr"):BUFFER-VALUE.
+        dtSince  = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
         hTables  = data.TableStats:GetDbSessionStats(pcDbId, iConnUsr).
         oTables  = THIS-OBJECT:BuildTablesArray(hTables).
 
-        oBody = NEW JsonObject().
-        oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
+        oBody = THIS-OBJECT:NewStatsBody(pcDbId).
+        /* The session that has the number now may not be the one that the client means */
+        IF dtSince NE ? THEN
+            oBody:Add("session_started_at", THIS-OBJECT:FormatUtc(dtSince)).
         oBody:Add("tables",    oTables).
 
         RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
@@ -293,6 +295,27 @@ CLASS TableScopeHandler INHERITS WebHandler:
                 DELETE OBJECT hQuery NO-ERROR.
             END.
         END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: Shared helper - starts the body of a stats response, without the tables.
+    ------------------------------------------------------------------------------*/
+    METHOD PRIVATE JsonObject NewStatsBody
+        ( INPUT pcDbId AS CHARACTER ):
+
+        DEFINE VARIABLE oBody   AS JsonObject  NO-UNDO.
+        DEFINE VARIABLE dtSince AS DATETIME-TZ NO-UNDO.
+
+        oBody = NEW JsonObject().
+        oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
+
+        /* Optional: counting_since - omit if unknown */
+        dtSince = data.TableStats:GetCountingSince(pcDbId).
+        IF dtSince NE ? THEN
+            oBody:Add("counting_since", THIS-OBJECT:FormatUtc(dtSince)).
+
+        RETURN oBody.
 
     END METHOD.
 

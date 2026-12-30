@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { addServer, connectAndReachMonitor, mockServerUrl, resetMockState, setMockOfflineOnce, tableRowTexts } from './helpers';
+import { addServer, connectAndReachMonitor, mockServerUrl, resetMockState, restartMockDatabase, setMockOfflineOnce, tableRowTexts } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await resetMockState(page);
@@ -110,6 +110,21 @@ test('stale state appears on failed refresh and clears on recovery', async ({ pa
   await page.getByRole('button', { name: '↻ Refresh' }).click();
   await expect(page.getByText('Data is stale')).toHaveCount(0);
   await expect(page.getByText('Stale data')).toHaveCount(0);
+});
+
+test('activity after a database restart is shown, with a notice until the next reset', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await restartMockDatabase(page);
+
+  const notice = page.getByText('The database started counting again');
+  await expect(notice).toHaveCount(0);
+  await page.getByRole('button', { name: '↻ Refresh' }).click();
+  await expect(notice).toBeVisible();
+  await expect(page.locator('tr', { hasText: 'customer' }).locator('.metric-cell--reads')).toContainText('100');
+
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(notice).toHaveCount(0);
 });
 
 test('pinning keeps a table at the top after sorting', async ({ page }) => {
