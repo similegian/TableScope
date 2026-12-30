@@ -1,0 +1,99 @@
+# What TableScope does, and why
+
+TableScope answers one question: **what is happening on the tables of this database right now?** It shows how many reads,
+creates, updates and deletes each table gets, for all sessions or a single one.
+
+## Goals
+
+- Useful within a minute, with little to install.
+- One app for several servers and databases.
+- The app does not change when the server, its language or the database changes. The [API contract](api-contract.md) is all they
+  share.
+- A developer can see what only their own session does.
+
+Not goals: keeping history, a login, browsing schemas, running queries, or writing to the database.
+
+## Behaviour
+
+### Servers, databases and sessions
+
+- Users keep their own list of servers. Nothing is chosen for them the first time. After that, the app returns to the server,
+  database and session used last.
+- The app shows itself at once and says which server it is contacting, so a slow server never leaves a blank page.
+- If the server cannot be reached, the app says so and keeps the selection, so that connecting again returns to the same place.
+- If a server uses an unknown API version, the user is warned and may go on.
+- A single database is opened without asking.
+- Choosing another server, database or session clears the data and starts new baselines.
+- If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
+  different one.
+
+### Numbers
+
+All figures are changes since a baseline, never raw counters.
+
+| Window | Counts from |
+|---|---|
+| Since Reset | The last Reset. Before the first one, the start of the database |
+| Since Last Refresh | The refresh before this one |
+| Since Database Start | The start of the database, or of the selected session |
+
+- A counter that goes down counts as no activity.
+- Zero is shown as a dash.
+- Tables that the database does not count say "not counted", and a notice says how many there are, even if they are hidden.
+
+### Table
+
+- Sorted by total, highest first. The first click on a number column shows the busiest tables first.
+- Pinned tables stay on top and are never hidden by the search or Hide Inactive.
+- Choosing Since Last Refresh turns Hide Inactive on. It can be turned off again.
+- Thresholds mark a value that reaches a limit as warning or critical. Critical wins. Each mark has a text label too, so it does not
+  depend on colour.
+- The CSV export contains the rows as shown, on all pages. Its name says which server, database, window and session it is from, and
+  whether the data was stale.
+
+### Refreshing
+
+- Manual, or every 5, 10 or 30 seconds.
+- An automatic refresh is skipped while another one is running. Otherwise a server slower than the interval would never get to
+  answer.
+- If a refresh fails, the last data stays, marked as stale. Failed requests are not repeated, because the next refresh does that.
+- Screen readers announce manual refreshes, stale data and errors, but not every automatic refresh.
+
+### Saved settings
+
+- Everything is saved in the user's browser. Nothing is sent to the server.
+- Pins and thresholds belong to one database on one server. They stay when the server's name or address changes.
+- If the browser cannot save, changes still work and the app warns that they will be forgotten.
+
+## Decisions
+
+**Changes instead of raw counters.** The counters only grow, from the start of the database. Without a starting point they say
+nothing about now.
+
+**The first baseline is zero.** The app then shows something useful at once, like other database monitors do.
+
+**Old data stays when the server is gone.** An empty screen says nothing. The last numbers may help to find the problem.
+
+**The baseline stays after an outage.** Resetting it would silently hide what happened meanwhile. The user can reset it.
+
+**At least 5 seconds between refreshes.** Each one costs the monitored database a little.
+
+**The server sends all tables.** Even large schemas have only a few hundred, so the app can sort and search without asking again.
+
+**Auto-refresh loads the sessions only while one is selected.** They change rarely. But a database can give the number of an ended
+session to a new one, and the app must not show one as the other.
+
+**Settings in a file, not in the build.** `assets/config.json` can be changed on the server without building again.
+
+**Addresses with `#`.** The app then works in any folder of any web server, without rules for redirecting addresses.
+
+## Known limitations
+
+- **No login.** Anyone who can reach the server sees table names, activity, user names and process IDs. Restrict access through
+  the network.
+- **Restarted databases.** Their counters start again at zero. The app cannot tell, and shows no activity until the old numbers are
+  passed. Reset the baseline after a restart.
+- **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See
+  [Deploying on PASOE](deploy-pasoe.md#1-count-every-table).
+- **Settings do not move** between browsers or computers.
+- **Only OpenEdge so far.** Other databases need a server of their own. Not all of them count activity per session.

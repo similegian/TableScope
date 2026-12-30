@@ -1,0 +1,42 @@
+# TableScope
+
+Shows the reads, creates, updates and deletes on each table of a running database, close to real time.
+
+- `frontend/angular`: the web app
+- `backend/oeabl`: the API for OpenEdge, a PASOE web handler in ABL
+- `docs/api-contract.md`: the only thing that joins the two. Either side can be replaced
+- `docs/product.md`: what the app should do, and why
+
+## Rules
+
+- Change the API contract first, then both sides and both mock servers (`docs/mock-server`, `frontend/angular/tests/e2e/fixtures`).
+  Add only optional fields, unless the API version goes up.
+- A mock server must not answer in a way that a real server never would.
+- Never add files from OpenEdge or a built WAR. They belong to Progress. `backend/oeabl/build.xml` takes them from the user's own
+  installation.
+- Keep reading what users have saved in their browser. If a saved format has to change, raise the version in
+  `persistence.service.ts` and convert the old data there.
+- The API has no login. Do not make it reachable from more places than it is now.
+- Do not write down what the code already says. Update the documents when behaviour or a decision in them changes.
+
+## Checks
+
+In `frontend/angular`, run these before finishing. Add a test for every fix and feature.
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:e2e
+npm run build
+```
+
+The backend has no automatic tests. Changes there have to be tried on a PASOE instance, so say so if that was not possible.
+See `backend/oeabl/README.md`.
+
+## Conventions
+
+- **Angular:** follow the guide for the installed version, `frontend/angular/node_modules/@angular/core/resources/best-practices.md`,
+  and the sections on tests, styling and dialogs in `frontend/angular/README.md`.
+- **Accessibility:** WCAG 2.1 AA. The browser tests check every screen with axe, in light and dark.
+- **ABL:** `data/TableStats.cls` reads the database and knows nothing about HTTP or JSON. `TableScopeHandler.cls` does the rest.

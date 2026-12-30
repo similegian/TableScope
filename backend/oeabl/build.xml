@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Builds build/TableScope.war with the Ant that comes with OpenEdge:
+
+      proant
+
+  The WAR is based on the empty web application in your own OpenEdge installation. It is Progress's, so it is not part of
+  this project, and a WAR built from it is for your own use.
+
+  Options:
+      -Dallowed.origins=http://localhost:4200    Addresses, separated by commas, from which other copies of the app may use the API
+      -Dapp.dir=path                             The built Angular app, if it is not in the default folder
+-->
+<project name="TableScope" default="war" xmlns:if="ant:if" xmlns:unless="ant:unless">
+
+  <property environment="env"/>
+  <property name="dlc" value="${env.DLC}"/>
+  <property name="build.dir" location="build"/>
+  <property name="war.dir" location="${build.dir}/war"/>
+  <property name="security.file" location="${war.dir}/WEB-INF/oeablSecurity.properties"/>
+  <property name="app.dir" location="../../frontend/angular/dist/tablescope/browser"/>
+  <!-- An address that cannot exist. PASOE takes a blank value as "every website" -->
+  <property name="allowed.origins" value="https://no-other-website.invalid"/>
+
+  <target name="check">
+    <available property="has.template" file="${dlc}/servers/pasoe/extras/oeabl.war"/>
+    <fail unless="has.template" message="No PASOE found in '${dlc}'. Set DLC to the OpenEdge installation folder."/>
+    <fail message="allowed.origins must list addresses such as http://localhost:4200, separated by commas, without paths or spaces.">
+      <condition>
+        <not><matches string="${allowed.origins}" pattern="^https?://[^/,*\s]+(,https?://[^/,*\s]+)*$"/></not>
+      </condition>
+    </fail>
+    <available property="has.app" file="${app.dir}/index.html"/>
+    <fail message="The app in ${app.dir} was built without '--base-href ./', so its page would stay blank.">
+      <condition>
+        <and>
+          <isset property="has.app"/>
+          <not><resourcecontains resource="${app.dir}/index.html" substring="&lt;base href=&quot;./&quot;"/></not>
+        </and>
+      </condition>
+    </fail>
+  </target>
+
+  <target name="clean">
+    <delete dir="${build.dir}"/>
+  </target>
+
+  <target name="compile" depends="check, clean">
+    <taskdef resource="PCT.properties" classpath="${dlc}/pct/PCT.jar"/>
+    <mkdir dir="${build.dir}/rcode"/>
+    <PCTCompile destDir="${build.dir}/rcode" xrefDir="${build.dir}/xref" dlcHome="${dlc}" graphicalMode="false" relativePaths="true">
+      <fileset dir="src/AppServer" includes="*.cls"/>
+      <fileset dir="src" includes="data/*.cls"/>
+      <propath>
+        <pathelement path="src/AppServer"/>
+        <pathelement path="src"/>
+        <pathelement path="${dlc}/tty/netlib/OpenEdge.Net.pl"/>
+      </propath>
+    </PCTCompile>
+  </target>
+
+  <target name="war" depends="compile" description="Builds the web application">
+    <unzip src="${dlc}/servers/pasoe/extras/oeabl.war" dest="${war.dir}"/>
+    <delete dir="${war.dir}/WEB-INF/adapters/rest/_oepingService"/>
+    <!-- Sample accounts with known passwords -->
+    <echo file="${war.dir}/WEB-INF/users.properties"># TableScope has no login, so there are no accounts here.${line.separator}</echo>
+    <copy todir="${war.dir}/WEB-INF/openedge">
+      <fileset dir="${build.dir}/rcode" includes="**/*.r"/>
+    </copy>
+    <!-- PASOE adds these settings to openedge.properties when the WAR is deployed -->
+    <copy file="deploy/Merge.properties" todir="${war.dir}/WEB-INF/tlr"/>
+
+    <security-setting name="client.login.model" value="anonymous"/>
+    <!-- "true" would ignore the list of origins -->
+    <security-setting name="OECORSFilter.allowAll" value="false"/>
+    <security-setting name="OECORSFilter.allowDomains" value="${allowed.origins}"/>
+    <security-setting name="OECORSFilter.allowMethods" value="GET,OPTIONS"/>
+    <security-setting name="OECORSFilter.supportCredentials" value="false"/>
+
+    <copy todir="${war.dir}/static/app" if:set="has.app">
+      <fileset dir="${app.dir}"/>
+    </copy>
+    <copy file="deploy/index.html" todir="${war.dir}" if:set="has.app"/>
+
+    <zip destfile="${build.dir}/TableScope.war" basedir="${war.dir}"/>
+    <echo if:set="has.app">Built ${build.dir}/TableScope.war with the app from ${app.dir}</echo>
+    <echo unless:set="has.app">Built ${build.dir}/TableScope.war with the API only, because there is no app in ${app.dir}</echo>
+  </target>
+
+  <!-- Changes a line of oeablSecurity.properties, and stops the build if that did not work -->
+  <macrodef name="security-setting">
+    <attribute name="name"/>
+    <attribute name="value"/>
+    <sequential>
+      <replaceregexp file="${security.file}" match="^\s*@{name}\s*=.*$" replace=" @{name}=@{value}" byline="true"/>
+      <property file="${security.file}" prefix="written.@{name}"/>
+      <fail message="Could not set @{name} in oeablSecurity.properties. Is this OpenEdge version supported?">
+        <condition>
+          <not><equals arg1="${written.@{name}.@{name}}" arg2="@{value}"/></not>
+        </condition>
+      </fail>
+    </sequential>
+  </macrodef>
+</project>

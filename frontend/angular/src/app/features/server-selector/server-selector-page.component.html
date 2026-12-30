@@ -1,0 +1,104 @@
+<section class="page">
+  <header class="page__header">
+    <h1>Servers</h1>
+    <p>Select a server to connect to TableScope.</p>
+  </header>
+
+  @if (errorMessage(); as message) {
+    <app-unified-error [message]="message" [autoClear]="true" (dismissed)="errorMessage.set(null)" />
+  } @else if (startupNavigation.failure(); as message) {
+    <app-unified-error [message]="message" (dismissed)="startupNavigation.clearFailure()" />
+  }
+
+  @if (incompatibleVersionMessage(); as message) {
+    <app-unified-error [message]="message" severity="warning" [dismissible]="false">
+      <div class="actions">
+        <button type="button" class="button-primary" (click)="goBackFromIncompatibleServerWarning()">Go back</button>
+        <button type="button" class="button-secondary" (click)="proceedWithIncompatibleServer()">Proceed anyway</button>
+      </div>
+    </app-unified-error>
+  }
+
+  <div class="layout">
+    <section class="card" aria-labelledby="saved-servers-title">
+      <div class="card__header">
+        <h2 id="saved-servers-title">Saved servers</h2>
+        <button #addServerButton type="button" class="button-primary" (click)="addServerButton.focus(); openAddServerModal()">Add server</button>
+      </div>
+
+      @if (hasServers()) {
+        <ul class="server-list">
+          @for (server of serverStore.servers(); track server.id) {
+            <li class="server-item">
+              <div>
+                <h3>{{ server.name }}</h3>
+                <p>{{ server.baseUrl }}</p>
+                @if (server.description.length > 0) {
+                  <p>{{ server.description }}</p>
+                }
+              </div>
+
+              <div class="actions">
+                <button
+                  type="button"
+                  class="button-primary"
+                  (click)="selectServer(server.id)"
+                  [disabled]="connectingBaseUrl() === server.baseUrl"
+                >
+                  {{ connectingBaseUrl() === server.baseUrl ? 'Connecting…' : 'Connect' }}
+                </button>
+                <button #editButton type="button" class="button-secondary" (click)="editButton.focus(); startEditing(server)">
+                  {{ isEditing(server.id) ? 'Editing' : 'Edit' }}
+                </button>
+                <button #removeButton type="button" class="button-secondary" (click)="removeButton.focus(); requestRemoveServer(server)">
+                  Remove
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>No servers configured yet.</p>
+      }
+    </section>
+  </div>
+
+  @if (maintenanceModalOpen()) {
+    <dialog
+      appModalDialog
+      class="modal-backdrop maintenance-modal-backdrop"
+      [attr.aria-labelledby]="deletingServer() === null ? 'server-form-dialog-title' : 'delete-server-title'"
+      [fallbackFocus]="addServerButton"
+      (dismiss)="cancelEditing()"
+    >
+      @if (deletingServer(); as deletingServer) {
+        <section class="modal maintenance-modal">
+          <div class="modal__header">
+            <div>
+              <h2 id="delete-server-title">Remove server</h2>
+              <p>This action removes the saved server entry from this browser.</p>
+            </div>
+            <button type="button" class="button-secondary modal__close" aria-label="Close remove server" (click)="cancelEditing()">X</button>
+          </div>
+
+          <p class="modal__body">
+            Remove <strong>{{ deletingServer.name }}</strong> ({{ deletingServer.baseUrl }})?
+          </p>
+
+          <div class="modal__actions">
+            <button data-initial-focus type="button" class="button-primary" (click)="cancelEditing()">Cancel</button>
+            <button type="button" class="button-secondary" (click)="confirmRemoveServer()">Remove</button>
+          </div>
+        </section>
+      } @else {
+        <app-server-form-dialog
+          [mode]="editingServerId() === null ? 'add' : 'edit'"
+          [value]="serverFormValue()"
+          [errorMessage]="formSubmissionError()"
+          (save)="saveServer($event)"
+          (dismiss)="cancelEditing()"
+        />
+      }
+    </dialog>
+  }
+</section>

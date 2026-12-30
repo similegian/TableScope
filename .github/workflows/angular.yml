@@ -1,0 +1,78 @@
+name: Angular checks
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'frontend/angular/**'
+      - '!frontend/angular/**.md'
+      - '.github/workflows/angular.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run in progress.
+concurrency:
+  group: angular-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend/angular
+
+jobs:
+  build:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: &node
+          node-version-file: frontend/angular/.node-version
+          cache: npm
+          cache-dependency-path: frontend/angular/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      # Checks the browser tests too, which Playwright runs without type-checking
+      - run: npm run typecheck
+      - run: npm run build
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: *node
+      - run: npm ci
+      # Also enforces the coverage thresholds in angular.json
+      - run: npm test
+
+  e2e:
+    name: Browser tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # A failure in one browser should not hide the results of the others
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: *node
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+      - run: npm run test:e2e -- --project=${{ matrix.browser }}
+      - name: Upload traces from failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-${{ matrix.browser }}
+          path: frontend/angular/test-results
+          retention-days: 7

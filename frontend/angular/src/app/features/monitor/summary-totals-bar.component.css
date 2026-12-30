@@ -1,0 +1,26 @@
+/* Responsive styles for summary totals bar */
+@media (width <= 900px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 700px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-card {
+    min-height: 0;
+  }
+
+  .summary-card__value {
+    font-size: clamp(1.9rem, 8vw, 2.4rem);
+  }
+}
+
+@media (width <= 520px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

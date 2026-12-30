@@ -1,0 +1,8 @@
+/* Fills its cell when the controls bar becomes a grid */
+@media (width <= 700px) {
+  .monitor-page__field,
+  .monitor-select {
+    display: block;
+    width: 100%;
+  }
+}

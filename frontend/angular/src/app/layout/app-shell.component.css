@@ -1,0 +1,56 @@
+:host {
+  display: block;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0;
+  background: var(--surface-color);
+  color: var(--text-color);
+}
+
+.shell__nav {
+  display: flex;
+  gap: 0;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.shell__nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted-color);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+.shell__nav a.is-active {
+  background: transparent;
+  border-color: var(--focus-color);
+  color: var(--accent-color);
+}
+
+.shell__main {
+  display: block;
+  flex: 1;
+  padding: 0;
+  background: var(--background-color);
+}
+
+.connecting {
+  justify-items: start;
+}
+
+.connecting p {
+  margin: 0;
+  font-size: 0.8125rem;
+}

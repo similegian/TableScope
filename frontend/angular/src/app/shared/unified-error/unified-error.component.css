@@ -1,0 +1,63 @@
+.error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--status-danger-color);
+  border-radius: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  background-color: var(--status-danger-background-color);
+  color: var(--status-danger-color);
+}
+
+.error--warning {
+  border-color: var(--status-warning-color);
+  background-color: var(--status-warning-background-color);
+  color: var(--status-warning-color);
+}
+
+.error__content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.error__icon {
+  flex-shrink: 0;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.error__message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.error__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Quiet buttons that take their colour from the message */
+.error__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 1.25rem;
+  padding: 0 0.125rem;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.error__action:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  color: inherit;
+}

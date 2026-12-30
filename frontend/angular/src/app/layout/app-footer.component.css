@@ -1,0 +1,79 @@
+.app-footer {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.625rem 1rem;
+  background: var(--bar-color);
+  border-top: 1px solid var(--border-color);
+  color: var(--muted-color);
+  font-family: var(--mono-font);
+  font-size: 0.6875rem;
+}
+
+.app-footer__thresholds,
+.app-footer__right,
+.pagination,
+.app-footer__page-size-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.app-footer__right {
+  margin-left: auto;
+}
+
+.app-footer__threshold {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.app-footer__dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+}
+
+.app-footer__dot--warning {
+  background: #d29922;
+}
+
+.app-footer__dot--critical {
+  background: #f85149;
+}
+
+.app-footer__stale {
+  color: var(--status-warning-color);
+  font-weight: 500;
+}
+
+.app-footer__page-size {
+  font-size: 0.6875rem;
+}
+
+@media (width <= 700px) {
+  .app-footer__thresholds {
+    gap: 0.375rem;
+  }
+
+  .app-footer {
+    gap: 0.5rem;
+    overflow-x: auto;
+  }
+
+  .app-footer__status,
+  .app-footer__right {
+    min-width: 0;
+  }
+
+  .pagination {
+    gap: 0.25rem;
+  }
+}
+
+@media (width <= 520px) {
+  .app-footer {
+    padding-inline: 0.375rem;
+  }
+}

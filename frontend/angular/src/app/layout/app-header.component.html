@@ -1,0 +1,70 @@
+<header class="shell__header">
+  <div class="shell__branding">
+    <img
+      class="shell__logo"
+      [ngSrc]="logoPath"
+      [alt]="logoAltText"
+      [width]="logoWidth"
+      [height]="logoHeight"
+      priority
+    />
+
+    <div class="shell__brand-copy">
+      <p class="eyebrow">TableScope</p>
+      <p class="subtitle">
+        @if (serverStore.activeServer(); as server) {
+            <span class="subtitle__name">{{ server.name }}</span>
+            <span [class]="connectionStatusClassName()">{{ connectionStatusLabel() }}</span>
+            @if (databaseStore.activeDatabase(); as database) {
+              · <span class="subtitle__name">{{ database.label }}</span>
+            }
+        } @else {
+          No active server selected
+        }
+      </p>
+    </div>
+  </div>
+
+  <div class="header-meta">
+    <div class="header-actions">
+      <button
+        type="button"
+        class="theme-toggle"
+        [attr.aria-label]="themeToggleLabel()"
+        [attr.title]="themeToggleLabel()"
+        (click)="toggleTheme()"
+      >
+        @if (preferencesStore.isDarkMode()) {
+          <svg
+            class="theme-toggle__icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M12 4.5a1 1 0 0 1 1 1V7a1 1 0 1 1-2 0V5.5a1 1 0 0 1 1-1Zm0 12.5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V18a1 1 0 0 1 1-1Zm7.5-5a1 1 0 1 1 0 2H18a1 1 0 1 1 0-2h1.5Zm-12.5 0a1 1 0 1 1 0 2H5.5a1 1 0 1 1 0-2H7Zm9.193-5.779a1 1 0 0 1 1.414 0l1.06 1.06a1 1 0 1 1-1.414 1.415l-1.06-1.061a1 1 0 0 1 0-1.414Zm-8.486 8.485a1 1 0 0 1 1.414 0 1 1 0 0 1 0 1.414l-1.06 1.061a1 1 0 1 1-1.415-1.414l1.061-1.061Zm9.9 1.061a1 1 0 0 1 1.414 1.414l-1.06 1.06a1 1 0 0 1-1.415-1.414l1.061-1.06Zm-8.486-8.486a1 1 0 0 1 0 1.414L8.06 9.76A1 1 0 1 1 6.646 8.35l1.06-1.06a1 1 0 0 1 1.414 0ZM12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Z"
+            />
+          </svg>
+        } @else {
+          <svg
+            class="theme-toggle__icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M15.735 3.43a1 1 0 0 1 .857 1.648A8 8 0 1 0 18.923 15.7a1 1 0 1 1 1.649.858A10 10 0 1 1 15.734 3.43Z"
+            />
+          </svg>
+        }
+      </button>
+      <div class="build-label">
+        <div>Build {{ configService.config().buildVersion }}</div>
+        @if (configService.buildDetails; as details) {
+          <div class="build-label__details">{{ details }}</div>
+        }
+      </div>
+    </div>
+  </div>
+
+  </header>

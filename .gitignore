@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+prompts
+node_modules
+dist
+.builder
+rcode
+*.r
+*.war
+backend/oeabl/build
+frontend/angular/test-results

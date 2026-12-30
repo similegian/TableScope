@@ -1,0 +1,256 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Subject, firstValueFrom } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+
+import { ApiService, type TableStatsResponseRow } from './api.service';
+import { DatabaseStoreService } from './database-store.service';
+import { ServerStoreService } from './server-store.service';
+import { SessionStoreService } from './session-store.service';
+
+export type ComparisonWindow = 'since_reset' | 'since_last_refresh' | 'since_database_start';
+
+export interface TableDeltaRow {
+  table_name: string;
+  reads: number;
+  creates: number;
+  updates: number;
+  deletes: number;
+  total: number;
+  // Only there if the database does not count the activity, so the zeros mean nothing
+  counted?: false;
+}
+
+export interface TableSnapshotRow {
+  table_name: string;
+  reads: number;
+  creates: number;
+  updates: number;
+  deletes: number;
+  counted?: false;
+}
+
+// Throws if a value is missing or wrong. Showing it as zero would look like a table without activity
+function parseTableRow({ table_name, reads, creates, updates, deletes, counted }: TableStatsResponseRow): TableSnapshotRow {
+  const hasName = typeof table_name === 'string' && table_name.length > 0;
+  if (!hasName || [reads, creates, updates, deletes].some((counter) => !Number.isInteger(counter) || counter < 0)) {
+    throw new TypeError(`Invalid stats for table ${JSON.stringify(table_name)}.`);
+  }
+
+  return { table_name, reads, creates, updates, deletes, ...(counted === false && { counted }) };
+}
+
+function createSnapshotMap(rows: readonly TableSnapshotRow[]): Map<string, TableSnapshotRow> {
+  return new Map(rows.map((row) => [row.table_name, row]));
+}
+
+function clampDelta(currentValue: number, baselineValue: number): number {
+  return Math.max(0, currentValue - baselineValue);
+}
+
+function createDeltaRow(
+  currentRow: TableSnapshotRow,
+  baselineRow: TableSnapshotRow | undefined
+): TableDeltaRow {
+  const reads = clampDelta(currentRow.reads, baselineRow?.reads ?? 0);
+  const creates = clampDelta(currentRow.creates, baselineRow?.creates ?? 0);
+  const updates = clampDelta(currentRow.updates, baselineRow?.updates ?? 0);
+  const deletes = clampDelta(currentRow.deletes, baselineRow?.deletes ?? 0);
+
+  return {
+    table_name: currentRow.table_name,
+    reads,
+    creates,
+    updates,
+    deletes,
+    total: reads + creates + updates + deletes,
+    ...(currentRow.counted === false && { counted: currentRow.counted })
+  };
+}
+
+function createDeltaRows(
+  currentRows: readonly TableSnapshotRow[],
+  baselineRows: readonly TableSnapshotRow[]
+): TableDeltaRow[] {
+  const baselineByTableName = createSnapshotMap(baselineRows);
+  const deltaRows: TableDeltaRow[] = currentRows.map((currentRow) =>
+    createDeltaRow(currentRow, baselineByTableName.get(currentRow.table_name))
+  );
+
+  deltaRows.sort(
+    (leftRow, rightRow) => rightRow.total - leftRow.total || leftRow.table_name.localeCompare(rightRow.table_name)
+  );
+
+  return deltaRows;
+}
+
+function createEmptySnapshot(): readonly TableSnapshotRow[] {
+  return [];
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class StatsService {
+  private readonly apiService = inject(ApiService);
+  private readonly serverStore = inject(ServerStoreService);
+  private readonly databaseStore = inject(DatabaseStoreService);
+  private readonly sessionStore = inject(SessionStoreService);
+
+  private readonly currentRowsState = signal<readonly TableSnapshotRow[]>(createEmptySnapshot());
+  private readonly resetBaselineState = signal<readonly TableSnapshotRow[]>(createEmptySnapshot());
+  private readonly lastRefreshBaselineState = signal<readonly TableSnapshotRow[]>(createEmptySnapshot());
+  private readonly comparisonWindowState = signal<ComparisonWindow>('since_reset');
+  private readonly loadingState = signal(false);
+  private readonly staleState = signal(false);
+  private readonly errorMessageState = signal<string | null>(null);
+  private readonly lastSuccessfulRefreshAtState = signal<string | null>(null);
+  // Cancels the request in progress
+  private readonly cancelRequest = new Subject<void>();
+  private shownSelection: string | null = null;
+
+  public readonly rows = computed(() => createDeltaRows(this.currentRowsState(), this.baselineRows()));
+
+  public readonly comparisonWindow = this.comparisonWindowState.asReadonly();
+  public readonly loading = this.loadingState.asReadonly();
+  public readonly isStale = this.staleState.asReadonly();
+  public readonly errorMessage = this.errorMessageState.asReadonly();
+  public readonly lastSuccessfulRefreshAt = this.lastSuccessfulRefreshAtState.asReadonly();
+
+  public constructor() {
+    effect(() => {
+      this.clearWhenSelectionChanged();
+    });
+  }
+
+  public async refresh(): Promise<void> {
+    // Effects run later, so clear now or the effect would cancel the request made below
+    this.clearWhenSelectionChanged();
+
+    const activeServer = this.serverStore.activeServer();
+    const activeDatabase = this.databaseStore.activeDatabase();
+    const activeSession = this.sessionStore.activeSession();
+
+    if (activeServer === null || activeDatabase === null) {
+      this.errorMessageState.set('Select a server and database before loading monitor data.');
+      this.loadingState.set(false);
+      return;
+    }
+
+    this.cancelRequest.next();
+    this.loadingState.set(true);
+    this.errorMessageState.set(null);
+
+    try {
+      const response = await firstValueFrom(
+        this.apiService
+          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, activeSession?.session_id ?? null)
+          .pipe(takeUntil(this.cancelRequest)),
+        { defaultValue: 'cancelled' as const }
+      );
+      if (response === 'cancelled') {
+        // Whoever cancelled it has already updated the state
+        return;
+      }
+
+      if (!Array.isArray(response.tables)) {
+        throw new TypeError('Invalid stats response.');
+      }
+
+      if (typeof response.timestamp !== 'string' || response.timestamp === '') {
+        throw new TypeError('Invalid stats timestamp.');
+      }
+
+      const tables = response.tables.map((row) => parseTableRow(row));
+      this.lastRefreshBaselineState.set(this.currentRowsState());
+      this.currentRowsState.set(tables);
+      this.lastSuccessfulRefreshAtState.set(response.timestamp);
+      this.staleState.set(false);
+    } catch (error) {
+      this.logRefreshFailure(error);
+      this.staleState.set(true);
+      this.errorMessageState.set('Could not refresh table activity data.');
+    }
+
+    this.loadingState.set(false);
+  }
+
+  public resetBaseline(): void {
+    this.resetBaselineState.set(this.currentRowsState());
+  }
+
+  public setComparisonWindow(comparisonWindow: ComparisonWindow): void {
+    this.comparisonWindowState.set(comparisonWindow);
+  }
+
+  // Clears the data for a new selection. The comparison window is a user preference, so it stays.
+  private clearState(): void {
+    const emptySnapshot = createEmptySnapshot();
+    this.currentRowsState.set(emptySnapshot);
+    this.resetBaselineState.set(emptySnapshot);
+    this.lastRefreshBaselineState.set(emptySnapshot);
+    this.loadingState.set(false);
+    this.staleState.set(false);
+    this.errorMessageState.set(null);
+    this.lastSuccessfulRefreshAtState.set(null);
+    this.cancelRequest.next();
+  }
+
+  private clearWhenSelectionChanged(): void {
+    const selection = [
+      this.serverStore.selectionVersion(),
+      this.databaseStore.selectionVersion(),
+      this.sessionStore.selectionVersion()
+    ].join('/');
+    if (selection !== this.shownSelection) {
+      this.shownSelection = selection;
+      this.clearState();
+    }
+  }
+
+  private baselineRows(): readonly TableSnapshotRow[] {
+    switch (this.comparisonWindowState()) {
+      case 'since_database_start': {
+        return createEmptySnapshot();
+      }
+      case 'since_last_refresh': {
+        return this.lastRefreshBaselineState();
+      }
+      default: {
+        return this.resetBaselineState();
+      }
+    }
+  }
+
+  private logRefreshFailure(error: unknown): void {
+    if (error instanceof HttpErrorResponse) {
+      const serverErrorMessage = this.readServerErrorMessage(error.error);
+
+      console.error('Stats refresh request failed.', {
+        status: error.status,
+        error: serverErrorMessage ?? error.message
+      });
+      return;
+    }
+
+    if (error instanceof TypeError) {
+      console.error('Stats refresh response was malformed.', error);
+      return;
+    }
+
+    console.error('Stats refresh request failed.', error);
+  }
+
+  private readServerErrorMessage(errorBody: unknown): string | null {
+    if (typeof errorBody === 'string') {
+      return errorBody;
+    }
+
+    if (typeof errorBody !== 'object' || errorBody === null) {
+      return null;
+    }
+
+    const errorRecord = errorBody as Record<string, unknown>;
+    return typeof errorRecord['error'] === 'string' ? errorRecord['error'] : null;
+  }
+}

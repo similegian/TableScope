@@ -1,0 +1,32 @@
+<div class="shell">
+  <app-header />
+
+  <nav class="shell__nav" aria-label="Primary" [inert]="startupNavigation.connectingTo() !== null">
+    <a routerLink="/servers" routerLinkActive="is-active">Servers</a>
+    <a routerLink="/databases" routerLinkActive="is-active">Databases</a>
+    <a routerLink="/monitor" routerLinkActive="is-active">Monitor</a>
+  </nav>
+
+  <main class="shell__main">
+    @if (persistenceService.showSaveWarning()) {
+      <app-unified-error
+        severity="warning"
+        message="Your browser is not saving changes. They work for now, but will be forgotten when you reload the page."
+        (dismissed)="persistenceService.dismissSaveWarning()"
+      />
+    }
+
+    @if (startupNavigation.connectingTo(); as serverName) {
+      <section class="page">
+        <div class="card connecting">
+          <p role="status">Connecting to <strong>{{ serverName }}</strong>…</p>
+          <button type="button" class="button-secondary" (click)="startupNavigation.cancel()">Choose another server</button>
+        </div>
+      </section>
+    } @else {
+      <router-outlet />
+    }
+  </main>
+
+  <app-footer />
+</div>

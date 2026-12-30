@@ -1,0 +1,60 @@
+{
+  "name": "tablescope",
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "start-proxy": "ng serve --proxy-config proxy.config.json",
+    "build": "node scripts/build.js",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test --watch=false",
+    "test:coverage": "npm test",
+    "test:coverage:watch": "ng test --watch",
+    "coverage:open": "open coverage/tablescope/index.html",
+    "lint": "ng lint",
+    "typecheck": "tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed"
+  },
+  "private": true,
+  "packageManager": "npm@11.21.3",
+  "overrides": {
+    "undici": "^7.24.0",
+    "rolldown-plugin-dts": "^0.31.3"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "angular-eslint": "22.9.0",
+    "eslint": "^10.0.2",
+    "eslint-plugin-unicorn": "^81.0.2",
+    "jsdom": "^31.3.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "esbuild": false,
+    "fsevents": false,
+    "lmdb": false,
+    "msgpackr-extract": false
+  }
+}

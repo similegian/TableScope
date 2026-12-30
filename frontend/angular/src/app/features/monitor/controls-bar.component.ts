@@ -1,0 +1,156 @@
+import { Component, input, output } from '@angular/core';
+import type { SessionEntry } from '../../core/session-store.service';
+import type { AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
+import type { ComparisonWindow } from '../../core/stats.service';
+import { SessionSelectorDropdownComponent } from './session-selector-dropdown.component';
+
+@Component({
+  selector: 'app-controls-bar',
+  template: `
+    <header class="monitor-page__controls" aria-label="Monitor controls">
+      <div class="monitor-page__controls-left">
+        <label class="monitor-page__field monitor-page__field--search">
+          <span class="sr-only">Filter tables</span>
+          <input
+            class="search-input"
+            type="search"
+            [value]="searchTerm()"
+            (input)="handleSearchChange($event)"
+            placeholder="Filter tables…"
+            aria-label="Filter tables"
+          />
+        </label>
+
+        <app-session-selector-dropdown
+          [selectedSessionId]="selectedSessionId()"
+          [sessions]="sessions()"
+          (sessionSelect)="sessionSelect.emit($event)"
+        />
+
+        <label class="monitor-page__field monitor-page__field--select">
+          <span class="sr-only">Comparison window</span>
+          <select
+            class="monitor-select"
+            [value]="comparisonWindow()"
+            (change)="handleComparisonWindowChange($event)"
+            aria-label="Comparison window"
+          >
+            <option value="since_last_refresh">Since Last Refresh</option>
+            <option value="since_reset">Since Reset</option>
+            <option value="since_database_start">Since Database Start</option>
+          </select>
+        </label>
+
+        <label class="toggle-label">
+          <input
+            type="checkbox"
+            [checked]="hideInactive()"
+            (change)="handleHideInactiveChange($event)"
+          />
+          <span>Hide inactive</span>
+        </label>
+      </div>
+
+      <div class="monitor-page__controls-right">
+        <button
+          #thresholdsButton
+          type="button"
+          class="monitor-button monitor-button--thresholds button-secondary"
+          (click)="thresholdsButton.focus(); thresholdToggle.emit()"
+          [attr.aria-expanded]="thresholdPanelOpen()"
+          aria-controls="threshold-panel"
+        >
+          Thresholds
+        </button>
+        <span class="monitor-page__divider" aria-hidden="true"></span>
+        <label class="monitor-page__field monitor-page__field--select monitor-page__field--auto-refresh">
+          <span class="sr-only">Auto-refresh interval</span>
+          <select
+            class="monitor-select"
+            [value]="autoRefreshIntervalSeconds()"
+            (change)="handleAutoRefreshChange($event)"
+            aria-label="Auto-refresh interval"
+          >
+            <option value="0">Auto-refresh off</option>
+            <option value="5">Every 5 seconds</option>
+            <option value="10">Every 10 seconds</option>
+            <option value="30">Every 30 seconds</option>
+          </select>
+        </label>
+        <button 
+          type="button" 
+          class="monitor-button button-primary" 
+          (click)="refreshData.emit()"
+          [disabled]="loading()"
+        >
+          ↻ Refresh
+        </button>
+        <button type="button" class="monitor-button button-secondary" (click)="resetBaseline.emit()">Reset</button>
+        <button type="button" class="monitor-button button-secondary" (click)="exportCsv.emit()">↓ Export</button>
+      </div>
+    </header>
+  `,
+  imports: [SessionSelectorDropdownComponent],
+  styleUrl: './controls-bar.component.css'
+})
+export class ControlsBarComponent {
+  readonly searchTerm = input<string>('');
+  readonly selectedSessionId = input<number | null>(null);
+  readonly sessions = input<readonly SessionEntry[]>([]);
+  readonly comparisonWindow = input<ComparisonWindow>('since_last_refresh');
+  readonly hideInactive = input<boolean>(false);
+  readonly autoRefreshIntervalSeconds = input<AutoRefreshIntervalSeconds>(0);
+  readonly thresholdPanelOpen = input<boolean>(false);
+  readonly loading = input<boolean>(false);
+
+  readonly searchTermChange = output<string>();
+  readonly sessionSelect = output<number | null>();
+  readonly comparisonWindowChange = output<ComparisonWindow>();
+  readonly hideInactiveChange = output<boolean>();
+  readonly autoRefreshIntervalChange = output<AutoRefreshIntervalSeconds>();
+  readonly thresholdToggle = output();
+  readonly refreshData = output();
+  readonly resetBaseline = output();
+  readonly exportCsv = output();
+
+  protected handleSearchChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.searchTermChange.emit(target.value);
+  }
+
+  protected handleComparisonWindowChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement)) {
+      return;
+    }
+
+    this.comparisonWindowChange.emit(target.value as ComparisonWindow);
+  }
+
+  protected handleHideInactiveChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.hideInactiveChange.emit(target.checked);
+  }
+
+  protected handleAutoRefreshChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement)) {
+      return;
+    }
+
+    const intervalSeconds = Number.parseInt(target.value, 10);
+    if (intervalSeconds !== 0 && intervalSeconds !== 5 && intervalSeconds !== 10 && intervalSeconds !== 30) {
+      return;
+    }
+
+    this.autoRefreshIntervalChange.emit(intervalSeconds);
+  }
+}

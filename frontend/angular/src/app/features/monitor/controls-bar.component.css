@@ -1,0 +1,111 @@
+/* Controls Bar Component Responsive Styles */
+
+@media (width <= 1100px) {
+  .monitor-page__controls,
+  .monitor-page__controls-left,
+  .monitor-page__controls-right {
+    flex-wrap: wrap;
+  }
+
+  .monitor-page__controls-left,
+  .monitor-page__controls-right {
+    gap: 0.5rem;
+  }
+
+  .monitor-page__field--search {
+    flex: 1 1 12rem;
+    min-width: 8rem;
+  }
+
+  .monitor-page__field--select,
+  .monitor-page__field--auto-refresh {
+    flex: 1 1 8rem;
+    min-width: 6rem;
+  }
+
+  .search-input,
+  .monitor-select {
+    width: 100%;
+  }
+}
+
+@media (width <= 700px) {
+  .monitor-page__controls {
+    display: grid;
+    justify-content: stretch;
+    gap: 0.625rem;
+  }
+
+  .monitor-page__controls-left,
+  .monitor-page__controls-right {
+    display: grid;
+    gap: 0.5rem;
+    flex: none;
+  }
+
+  .monitor-page__controls-left {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .monitor-page__controls-right {
+    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .monitor-page__controls-left > *,
+  .monitor-page__controls-right > * {
+    margin: 0;
+  }
+
+  .monitor-page__controls-right .monitor-button,
+  .monitor-page__controls-right .monitor-page__field,
+  .monitor-page__controls-left .monitor-page__field--search {
+    width: 100%;
+  }
+
+  .monitor-page__controls-left .toggle-label,
+  .monitor-page__controls-right .monitor-button--thresholds,
+  .monitor-page__controls-right .monitor-button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .monitor-page__controls-left .monitor-page__field--search,
+  .monitor-page__controls-left .monitor-page__field--select,
+  .monitor-page__controls-right .monitor-page__field--auto-refresh,
+  .monitor-page__controls-right .monitor-button {
+    grid-column: auto;
+  }
+
+  .monitor-page__divider {
+    display: none;
+  }
+}
+
+@media (width <= 520px) {
+  .monitor-page__controls-left,
+  .monitor-page__controls-right {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .monitor-page__controls-left .monitor-page__field--search,
+  .monitor-page__controls-left .toggle-label,
+  .monitor-page__controls-right .monitor-page__field--auto-refresh,
+  .monitor-page__controls-right .monitor-button--thresholds,
+  .monitor-page__controls-right .monitor-button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .monitor-page__controls {
+    padding-inline: 0.375rem;
+  }
+
+  .monitor-page__field--search,
+  .monitor-page__field--select,
+  .monitor-page__field--auto-refresh {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    flex: none;
+  }
+}
