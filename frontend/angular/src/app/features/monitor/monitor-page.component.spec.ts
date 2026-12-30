@@ -198,10 +198,25 @@ describe('MonitorPageComponent', () => {
       page = fixture.nativeElement as HTMLElement;
       await shown('Could not refresh table activity data.');
       expect(page.querySelector('.placeholder-page')).toBeNull();
+      expect(page.querySelector('.summary-card__value')).toBeNull();
+      expect(button('Export').disabled).toBe(true);
 
       server.statsAreDown = false;
       await refresh();
       expect(tableNames()).toEqual(['customer', 'idle']);
+      expect(texts('.summary-card__value')).toEqual(['100', '0', '0', '0']);
+      expect(button('Export').disabled).toBe(false);
+    });
+
+    it('shows no totals until the first data is there', async () => {
+      fixture = TestBed.createComponent(MonitorPageComponent);
+      page = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      expect(texts('.summary-card__value')).toEqual(['…', '…', '…', '…']);
+      expect(button('Export').disabled).toBe(true);
+
+      await shown('refresh 1');
+      expect(texts('.summary-card__value')).toEqual(['100', '0', '0', '0']);
     });
 
     it('keeps the last data and marks it stale when a refresh fails, then recovers', async () => {

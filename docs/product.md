@@ -42,6 +42,7 @@ All figures are changes since a baseline, never raw counters.
   so. The notice stays until the next Reset.
 - A counter that goes down otherwise counts as no activity.
 - Zero is shown as a dash.
+- Until the first data is there, the totals show "…", and nothing can be exported. If the first load fails, only the error is shown.
 - Tables that the database does not count say "not counted", and a notice says how many there are, even if they are hidden.
 
 ### Table
