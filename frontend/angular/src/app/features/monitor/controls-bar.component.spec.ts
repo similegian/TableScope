@@ -216,6 +216,19 @@ describe('ControlsBarComponent', () => {
     expect(hostComponent.lastHideInactive).toBe(true);
   });
 
+  it('offers every interval and shows the saved one', () => {
+    const fixture = TestBed.createComponent(HostControlsBarComponent);
+    fixture.componentInstance.autoRefreshIntervalSeconds = 3;
+    fixture.detectChanges();
+
+    const autoRefreshSelect = (fixture.nativeElement as HTMLElement)
+      .querySelector('select[aria-label="Auto-refresh interval"]') as HTMLSelectElement;
+    expect([...autoRefreshSelect.options].map((option) => option.text.trim())).toEqual([
+      'Auto-refresh off', 'Every 3 seconds', 'Every 5 seconds', 'Every 10 seconds', 'Every 30 seconds'
+    ]);
+    expect(autoRefreshSelect.value).toBe('3');
+  });
+
   it('emits auto refresh interval change when auto refresh selector changes', () => {
     const fixture = TestBed.createComponent(HostControlsBarComponent);
     const hostComponent = fixture.componentInstance;

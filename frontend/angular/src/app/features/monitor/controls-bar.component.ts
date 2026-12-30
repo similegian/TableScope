@@ -1,6 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import type { SessionEntry } from '../../core/session-store.service';
-import type { AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
+import { AUTO_REFRESH_INTERVALS, type AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
 import type { ComparisonWindow } from '../../core/stats.service';
 import { SessionSelectorDropdownComponent } from './session-selector-dropdown.component';
 
@@ -67,14 +67,15 @@ import { SessionSelectorDropdownComponent } from './session-selector-dropdown.co
           <span class="sr-only">Auto-refresh interval</span>
           <select
             class="monitor-select"
-            [value]="autoRefreshIntervalSeconds()"
             (change)="handleAutoRefreshChange($event)"
             aria-label="Auto-refresh interval"
           >
-            <option value="0">Auto-refresh off</option>
-            <option value="5">Every 5 seconds</option>
-            <option value="10">Every 10 seconds</option>
-            <option value="30">Every 30 seconds</option>
+            <!-- A value on the select would be set before its options are there -->
+            @for (interval of autoRefreshIntervals; track interval) {
+              <option [value]="interval" [selected]="interval === autoRefreshIntervalSeconds()">
+                {{ interval === 0 ? 'Auto-refresh off' : 'Every ' + interval + ' seconds' }}
+              </option>
+            }
           </select>
         </label>
         <button 
@@ -94,6 +95,8 @@ import { SessionSelectorDropdownComponent } from './session-selector-dropdown.co
   styleUrl: './controls-bar.component.css'
 })
 export class ControlsBarComponent {
+  protected readonly autoRefreshIntervals = AUTO_REFRESH_INTERVALS;
+
   readonly searchTerm = input<string>('');
   readonly selectedSessionId = input<number | null>(null);
   readonly sessions = input<readonly SessionEntry[]>([]);
@@ -147,8 +150,8 @@ export class ControlsBarComponent {
       return;
     }
 
-    const intervalSeconds = Number.parseInt(target.value, 10);
-    if (intervalSeconds !== 0 && intervalSeconds !== 5 && intervalSeconds !== 10 && intervalSeconds !== 30) {
+    const intervalSeconds = AUTO_REFRESH_INTERVALS.find((value) => String(value) === target.value);
+    if (intervalSeconds === undefined) {
       return;
     }
 

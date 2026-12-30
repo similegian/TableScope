@@ -61,7 +61,7 @@ All figures are changes since a baseline, never raw counters.
 
 ### Refreshing
 
-- Manual, or every 5, 10 or 30 seconds.
+- Manual, or every 3, 5, 10 or 30 seconds.
 - An automatic refresh is skipped while another one is running. Otherwise a server slower than the interval would never get to
   answer.
 - If a refresh fails, the last data stays, marked as stale. Failed requests are not repeated, because the next refresh does that.
@@ -85,8 +85,9 @@ nothing about now.
 **The baseline stays after an outage.** Resetting it would silently hide what happened meanwhile. The user can reset it. Only if the
 database started counting again is the old baseline useless, because activity would look like none until the old numbers are passed.
 
-**At least 5 seconds between refreshes.** Each one costs the monitored database a little. That is so little that the server has no
-limit of its own and keeps no answers for others. See [the load to expect](deploy-pasoe.md#load-to-expect).
+**At least 3 seconds between refreshes.** Each one costs the monitored database very little, so the server has no limit of its own and
+keeps no answers for others. But it costs PASOE about 0.15 seconds of processor time, so at 1 second, 20 viewers would need 3 processors.
+The numbers would also change before anyone could read them. See [the load to expect](deploy-pasoe.md#load-to-expect).
 
 **The server sends all tables.** Even 2,000 are only about 140 KB, so the app can sort and search without asking again.
 
