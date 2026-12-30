@@ -6,6 +6,11 @@ TableScope shows what is happening on each table of a running database, in close
 time: how many reads, creates, updates and deletes, for all sessions or a single one.
 Counts are shown as changes since a baseline that you control.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
+  <img src="assets/screenshot-light.png" alt="The monitor page: totals of reads, creates, updates and deletes above a table with the counts of each database table. One table is pinned to the top, and two values are marked as warning and critical.">
+</picture>
+
 It has two parts, joined by a small [REST API](docs/api-contract.md), so either one
 can be replaced without touching the other:
 
