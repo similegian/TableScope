@@ -86,7 +86,7 @@ nothing about now.
 database started counting again is the old baseline useless, because activity would look like none until the old numbers are passed.
 
 **At least 3 seconds between refreshes.** Each one costs the monitored database very little, so the server has no limit of its own and
-keeps no answers for others. But it costs PASOE about 0.15 seconds of processor time, so at 1 second, 20 viewers would need 3 processors.
+keeps no answers for others. But it costs PASOE about 0.1 seconds of processor time, so at 1 second, 20 viewers would need about 2 processors.
 The numbers would also change before anyone could read them. See [the load to expect](deploy-pasoe.md#load-to-expect).
 
 **The server sends all tables.** Even 2,000 are only about 140 KB, so the app can sort and search without asking again.

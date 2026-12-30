@@ -191,6 +191,9 @@ over TCP). Up to 20 viewers refreshed every 5 seconds, spread evenly, for all se
 
 When 20 viewers refreshed at the same moment, the slowest answer took 0.9 seconds with 800 tables, and 2.2 with 2,000.
 
+With 20 viewers refreshing every 3 seconds, the shortest interval in the app, PASOE used 0.5 to 0.6 processors with 800 tables, and
+0.7 to 0.9 with 2,000. The response times stayed the same.
+
 Nearly all the work is done by PASOE, so to keep it away from a busy database, run PASOE on another machine.
 
 ## If something is wrong
