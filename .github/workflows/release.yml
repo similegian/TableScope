@@ -1,0 +1,50 @@
+name: Release
+
+# Pushing a tag such as v1.2.3 creates a draft release with the zip. Publishing it is done by hand.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/angular.yml
+
+  release:
+    name: Draft release
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/angular/.node-version
+          # No cache, so that nothing from another run can end up in a release
+          package-manager-cache: false
+      - name: Check that the tag is the version in package.json
+        run: |
+          version=$(node -p 'require("./frontend/angular/package.json").version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag is $TAG, but package.json has version $version"
+            exit 1
+          fi
+      - run: npm ci
+        working-directory: frontend/angular
+      - run: scripts/package-release.sh
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=()
+          case "$TAG" in v0.*) options+=(--prerelease) ;; esac
+          gh release create "$TAG" "release/tablescope-${TAG#v}.zip" --verify-tag --draft --title "TableScope ${TAG#v}" \
+            --generate-notes "${options[@]}" \
+            --notes "To install it, download \`tablescope-${TAG#v}.zip\` and follow [Deploying on PASOE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/deploy-pasoe.md). You need OpenEdge with PASOE, but not Node.js."
