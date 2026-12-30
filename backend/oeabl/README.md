@@ -8,7 +8,8 @@ The [API](../../docs/api-contract.md) for OpenEdge databases, as a PASOE web han
 | `src/AppServer/TableScopeHandler.cls` | Requests and responses |
 | `src/data/TableStats.cls` | Reads the statistics from the database's virtual system tables |
 | `deploy/` | PASOE settings, and the redirect from the short address to the app |
-| `build.xml` | Builds `build/TableScope.war` |
+| `test/` | The tests, and the schema of their database |
+| `build.xml` | Builds `build/TableScope.war`, and runs the tests |
 
 ## Build
 
@@ -31,4 +32,14 @@ The build stops if a security setting could not be changed, for example because 
 
 ## Tests
 
-There are no automatic tests yet, so changes are tried by hand on a PASOE instance. Use a new one, not one that others need.
+Run `$DLC/bin/proant test` in this folder. It creates a small database in `build/`, starts it, runs the ABLUnit tests in `test/`,
+and stops it again. It needs only OpenEdge, but no PASOE instance.
+
+GitHub does not run these tests, because its machines have no OpenEdge. Run them before opening a pull request.
+
+The tests call the handler directly, with a fake request. They do not cover:
+
+- What PASOE does: the addresses in `deploy/Merge.properties`, the security settings, and sending the response
+- Leaving out a database that has stopped, because stopping it also ends the session that runs the tests
+
+So try changes on a PASOE instance too. Use a new one, not one that others need.

@@ -356,7 +356,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
     /*------------------------------------------------------------------------------
       Purpose: Write a JSON body response with the given status code.
     ------------------------------------------------------------------------------*/
-    METHOD PRIVATE INTEGER WriteJsonResponse
+    METHOD PROTECTED INTEGER WriteJsonResponse
         ( INPUT oBody   AS JsonObject,
           INPUT eStatus AS StatusCodeEnum ):
 

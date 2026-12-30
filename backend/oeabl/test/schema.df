@@ -1,0 +1,42 @@
+ADD TABLE "customer"
+  AREA "Schema Area"
+  DUMP-NAME "customer"
+
+ADD FIELD "name" OF "customer" AS character
+  FORMAT "x(20)"
+  INITIAL ""
+  ORDER 10
+
+ADD INDEX "name" ON "customer"
+  AREA "Schema Area"
+  PRIMARY
+  INDEX-FIELD "name" ASCENDING
+
+ADD TABLE "idle"
+  AREA "Schema Area"
+  DUMP-NAME "idle"
+
+ADD FIELD "name" OF "idle" AS character
+  FORMAT "x(20)"
+  INITIAL ""
+  ORDER 10
+
+ADD INDEX "name" ON "idle"
+  AREA "Schema Area"
+  PRIMARY
+  INDEX-FIELD "name" ASCENDING
+
+ADD TABLE "outside"
+  AREA "Schema Area"
+  DUMP-NAME "outside"
+
+ADD FIELD "name" OF "outside" AS character
+  FORMAT "x(20)"
+  INITIAL ""
+  ORDER 10
+
+ADD INDEX "name" ON "outside"
+  AREA "Schema Area"
+  PRIMARY
+  INDEX-FIELD "name" ASCENDING
+
