@@ -72,7 +72,7 @@ CLASS TableScopeHandlerTest:
 
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/sessions", "testdb", "")).
 
-        oSession = FindMySession().
+        oSession = FindSession(iMySession).
         Assert:IsTrue(oSession:Has("username")).
         Assert:IsTrue(oSession:GetInteger("pid") GT 0).
         AssertUtc(oSession:GetCharacter("started_at")).
@@ -90,7 +90,56 @@ CLASS TableScopeHandlerTest:
         /* Clients compare it with the list of sessions */
         cStartedAt = oHandler:Body:GetCharacter("session_started_at").
         oHandler:Get("/api/databases/~{db_id~}/sessions", "testdb", "").
-        Assert:Equals(FindMySession():GetCharacter("started_at"), cStartedAt).
+        Assert:Equals(FindSession(iMySession):GetCharacter("started_at"), cStartedAt).
+
+    END METHOD.
+
+    /* Both sessions are connected, so a mix-up of their numbers would show */
+    @Test.
+    METHOD PUBLIC VOID KeepsSessionsApart():
+
+        DEFINE VARIABLE cPath     AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE iOther    AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE iMine     AS INT64     NO-UNDO.
+        DEFINE VARIABLE iAll      AS INT64     NO-UNDO.
+        DEFINE VARIABLE i         AS INTEGER   NO-UNDO.
+
+        CREATE customer.
+        customer.name = "mine".
+        RELEASE customer.
+
+        GetSessionStats(STRING(iMySession)).
+        iMine = FindTable("customer"):GetInt64("creates").
+        oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "").
+        iAll = FindTable("customer"):GetInt64("creates").
+
+        cPath = PDBNAME("testdb") + "-other-session".
+        OS-COMMAND NO-WAIT VALUE(SUBSTITUTE('"&1/bin/_progres" -b -db "&2" -p "&3" -param "&4"',
+            OS-GETENV("DLC"), PDBNAME("testdb"), SEARCH("other-session.p"), cPath)).
+        DO i = 1 TO 20 WHILE SEARCH(cPath + ".ready") EQ ?:
+            PAUSE 1 NO-MESSAGE.
+        END.
+        INPUT FROM VALUE(cPath + ".ready").
+        IMPORT iOther.
+        INPUT CLOSE.
+        Assert:IsTrue(iOther NE iMySession).
+
+        Assert:Equals(200, GetSessionStats(STRING(iOther))).
+        Assert:Equals(INT64(5), FindTable("customer"):GetInt64("creates")).
+
+        Assert:Equals(200, GetSessionStats(STRING(iMySession))).
+        Assert:Equals(iMine, FindTable("customer"):GetInt64("creates")).
+
+        oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "").
+        Assert:Equals(iAll + 5, FindTable("customer"):GetInt64("creates")).
+
+        oHandler:Get("/api/databases/~{db_id~}/sessions", "testdb", "").
+        Assert:IsTrue(VALID-OBJECT(FindSession(iOther))).
+
+        FINALLY:
+            OUTPUT TO VALUE(cPath + ".stop").
+            OUTPUT CLOSE.
+        END FINALLY.
 
     END METHOD.
 
@@ -144,17 +193,17 @@ CLASS TableScopeHandlerTest:
         RETURN oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "?session_id=" + pcSessionId).
     END METHOD.
 
-    METHOD PRIVATE JsonObject FindMySession():
+    METHOD PRIVATE JsonObject FindSession ( INPUT piSessionId AS INTEGER ):
 
         DEFINE VARIABLE oSessions AS JsonArray NO-UNDO.
         DEFINE VARIABLE i         AS INTEGER   NO-UNDO.
 
         oSessions = oHandler:Body:GetJsonArray("sessions").
         DO i = 1 TO oSessions:Length:
-            IF oSessions:GetJsonObject(i):GetInteger("session_id") EQ iMySession THEN
+            IF oSessions:GetJsonObject(i):GetInteger("session_id") EQ piSessionId THEN
                 RETURN oSessions:GetJsonObject(i).
         END.
-        UNDO, THROW NEW Progress.Lang.AppError("My session is missing", 0).
+        UNDO, THROW NEW Progress.Lang.AppError(SUBSTITUTE("Session &1 is missing", piSessionId), 0).
 
     END METHOD.
 

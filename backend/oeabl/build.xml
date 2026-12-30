@@ -112,12 +112,17 @@
       <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>
     </ABLUnit>
 
-    <exec executable="${dlc}/bin/_mprshut" dir="${test.db.dir}" output="${test.db.dir}/stop.txt">
+    <exec executable="${dlc}/bin/_mprshut" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/stop.txt">
       <env key="DLC" value="${dlc}"/>
       <arg line="testdb -by"/>
     </exec>
 
     <xmlproperty file="${test.results.dir}/results.xml" prefix="results"/>
+    <fail message="No tests were run. See ${test.results.dir}/results.xml">
+      <condition>
+        <not><matches string="${results.testsuites(tests)}" pattern="^[1-9]"/></not>
+      </condition>
+    </fail>
     <fail message="Tests failed. See ${test.results.dir}/results.xml">
       <condition>
         <not>

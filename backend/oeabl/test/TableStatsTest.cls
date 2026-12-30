@@ -31,28 +31,6 @@ CLASS TableStatsTest:
     END METHOD.
 
     @Test.
-    METHOD PUBLIC VOID KeepsSessionsApart():
-
-        DEFINE VARIABLE iAll     AS INT64 EXTENT 4 NO-UNDO.
-        DEFINE VARIABLE iSession AS INT64 EXTENT 4 NO-UNDO.
-        DEFINE VARIABLE iNow     AS INT64 EXTENT 4 NO-UNDO.
-
-        ASSIGN
-            iAll     = Counters(TableStats:GetDbStats("testdb"), "customer")
-            iSession = Counters(TableStats:GetDbSessionStats("testdb", iMyUsr), "customer").
-
-        OS-COMMAND SILENT VALUE(SUBSTITUTE('"&1/bin/_progres" -b -db "&2" -p "&3"',
-            OS-GETENV("DLC"), PDBNAME("testdb"), SEARCH("other-session.p"))).
-
-        iNow = Counters(TableStats:GetDbStats("testdb"), "customer").
-        Assert:Equals(iAll[2] + 1, iNow[2]).
-
-        iNow = Counters(TableStats:GetDbSessionStats("testdb", iMyUsr), "customer").
-        Assert:Equals(iSession[2], iNow[2]).
-
-    END METHOD.
-
-    @Test.
     METHOD PUBLIC VOID MarksOnlyTablesOutsideTheRangeAsNotCounted():
 
         Assert:IsTrue (IsCounted(TableStats:GetDbStats("testdb"), "customer")).
