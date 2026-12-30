@@ -85,9 +85,10 @@ nothing about now.
 **The baseline stays after an outage.** Resetting it would silently hide what happened meanwhile. The user can reset it. Only if the
 database started counting again is the old baseline useless, because activity would look like none until the old numbers are passed.
 
-**At least 5 seconds between refreshes.** Each one costs the monitored database a little.
+**At least 5 seconds between refreshes.** Each one costs the monitored database a little. That is so little that the server has no
+limit of its own and keeps no answers for others. See [the load to expect](deploy-pasoe.md#load-to-expect).
 
-**The server sends all tables.** Even large schemas have only a few hundred, so the app can sort and search without asking again.
+**The server sends all tables.** Even 2,000 are only about 140 KB, so the app can sort and search without asking again.
 
 **Auto-refresh loads the sessions only while one is selected.** They change rarely. But a database can give the number of an ended
 session to a new one, and the app must not show one as the other.
