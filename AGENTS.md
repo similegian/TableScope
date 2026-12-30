@@ -6,6 +6,7 @@ Shows the reads, creates, updates and deletes on each table of a running databas
 - `backend/oeabl`: the API for OpenEdge, a PASOE web handler in ABL
 - `docs/api-contract.md`: the only thing that joins the two. Either side can be replaced
 - `docs/product.md`: what the app should do, and why
+- `docs/releasing.md`: how to make a release
 
 ## Rules
 

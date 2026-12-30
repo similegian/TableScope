@@ -56,6 +56,7 @@ Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com
 | [`backend/oeabl/README.md`](backend/oeabl/README.md) | Building the OpenEdge backend |
 | [`docs/deploy-pasoe.md`](docs/deploy-pasoe.md) | Deploying the API and the app on PASOE |
 | [`docs/mock-server/README.md`](docs/mock-server/README.md) | What the mock backend covers |
+| [`docs/releasing.md`](docs/releasing.md) | Making a release |
 | [`AGENTS.md`](AGENTS.md) | Rules for AI coding agents, useful for people too |
 
 ## Security
