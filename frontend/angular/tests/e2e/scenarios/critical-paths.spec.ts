@@ -297,6 +297,18 @@ test('default table order is total descending before pinning', async ({ page }) 
   await expect.poll(async () => tableRowTexts(page)).toEqual(['customer', 'order', 'invoice']);
 });
 
+test('the lines between table rows are continuous', async ({ page }) => {
+  await connectAndReachMonitor(page);
+
+  const cells = await page.locator('table.activity-table tbody tr').first().locator('th, td').all();
+  expect(cells).toHaveLength(6);
+
+  // Only real table cells share their borders. Any other display draws its own, slightly off the line of the row
+  for (const cell of cells) {
+    await expect(cell).toHaveCSS('display', 'table-cell');
+  }
+});
+
 test('export triggers download with correct filename format and stale suffix handling', async ({ page }) => {
   await connectAndReachMonitor(page);
 
