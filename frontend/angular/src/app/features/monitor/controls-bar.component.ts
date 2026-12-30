@@ -86,7 +86,7 @@ import { SessionSelectorDropdownComponent } from './session-selector-dropdown.co
           ↻ Refresh
         </button>
         <button type="button" class="monitor-button button-secondary" (click)="resetBaseline.emit()">Reset</button>
-        <button type="button" class="monitor-button button-secondary" (click)="exportCsv.emit()">↓ Export</button>
+        <button type="button" class="monitor-button button-secondary" (click)="exportCsv.emit()" [disabled]="!canExport()">↓ Export</button>
       </div>
     </header>
   `,
@@ -102,6 +102,7 @@ export class ControlsBarComponent {
   readonly autoRefreshIntervalSeconds = input<AutoRefreshIntervalSeconds>(0);
   readonly thresholdPanelOpen = input<boolean>(false);
   readonly loading = input<boolean>(false);
+  readonly canExport = input<boolean>(true);
 
   readonly searchTermChange = output<string>();
   readonly sessionSelect = output<number | null>();

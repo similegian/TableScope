@@ -43,6 +43,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
 
       <app-controls-bar
         [searchTerm]="searchTerm()"
+        [canExport]="hasData()"
         [selectedSessionId]="sessionStore.activeSessionId()"
         [sessions]="sessionStore.sessions()"
         [comparisonWindow]="statsService.comparisonWindow()"
@@ -99,10 +100,9 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         </p>
       }
 
-      <app-summary-totals-bar [rows]="visibleRows()" />
-
       <!-- If the first load fails, whether there is any activity is unknown, so only the error is shown -->
-      @if (statsService.errorMessage() === null || statsService.lastSuccessfulRefreshAt() !== null) {
+      @if (statsService.errorMessage() === null || hasData()) {
+        <app-summary-totals-bar [rows]="visibleRows()" [known]="hasData()" />
         <app-activity-table
           [rows]="pagedRows()"
           [loading]="loading()"
@@ -136,6 +136,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly sortDirectionState = signal<SortDirection>('desc');
   protected readonly thresholdPanelOpen = signal(false);
   private readonly loadingSessions = signal(false);
+  protected readonly hasData = computed(() => this.statsService.lastSuccessfulRefreshAt() !== null);
   protected readonly loading = computed(() => this.loadingSessions() || this.statsService.loading());
   // Goes up with every request for the sessions, and when the page closes, so that older replies can be ignored
   private sessionsAttempt = 0;

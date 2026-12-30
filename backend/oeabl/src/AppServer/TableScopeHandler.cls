@@ -80,7 +80,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
                     RETURN THIS-OBJECT:WriteErrorResponse(StatusCodeEnum:NotFound, "Database not found").
 
                 cSessionIdParam = poRequest:URI:GetQueryValue("session_id").
-                IF cSessionIdParam NE ? AND TRIM(cSessionIdParam) NE "" THEN DO:
+                IF cSessionIdParam NE ? THEN DO:
                     /* INTEGER() rounds decimals, so only digits are let through */
                     ASSIGN iSessionId = INTEGER(cSessionIdParam) NO-ERROR.
                     IF ERROR-STATUS:ERROR OR iSessionId LE 0 OR TRIM(cSessionIdParam, "0123456789") NE "" THEN

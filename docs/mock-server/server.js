@@ -215,14 +215,14 @@ function handleDatabases(res) {
 function handleStats(res, dbId, sessionId) {
   if (!Object.hasOwn(counters, dbId)) return notFound(res, "Database not found");
 
-  if (sessionId && !/^0*[1-9]\d*$/.test(sessionId)) return send(res, 400, { error: "Invalid session_id" });
+  if (sessionId !== null && !/^0*[1-9]\d*$/.test(sessionId)) return send(res, 400, { error: "Invalid session_id" });
 
   tickCounters(dbId);
 
   let tables = counters[dbId];
   let sessionStartedAt;
 
-  if (sessionId) {
+  if (sessionId !== null) {
     const sid = parseInt(sessionId, 10);
     const sessions = SESSIONS[dbId] ?? [];
     const session = sessions.find((s) => s.session_id === sid);

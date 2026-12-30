@@ -103,7 +103,7 @@ CLASS TableScopeHandlerTest:
     @Test.
     METHOD PUBLIC VOID RefusesInvalidSessionIds():
 
-        DEFINE VARIABLE cInvalid AS CHARACTER NO-UNDO INITIAL "0,-1,%2B1,1-,0.6,1.6,1e1,abc,99999999999".
+        DEFINE VARIABLE cInvalid AS CHARACTER NO-UNDO INITIAL ",%20,0,-1,%2B1,1-,0.6,1.6,1e1,abc,99999999999".
         DEFINE VARIABLE i        AS INTEGER   NO-UNDO.
 
         DO i = 1 TO NUM-ENTRIES(cInvalid):

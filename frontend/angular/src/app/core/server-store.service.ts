@@ -24,7 +24,8 @@ function parseServers(stored: unknown): ServerEntry[] {
   return Array.isArray(stored) ? stored.filter((entry) => isServerEntry(entry)) : [];
 }
 
-// Returns the URL without a trailing slash, or null if it is not an HTTP or HTTPS URL
+// Returns the URL without a trailing slash, or null if it is not an HTTP or HTTPS URL. Keeps a query or fragment, so that it can be
+// refused with a reason
 function normalizeUrl(url: string): string | null {
   try {
     const { protocol, origin, pathname, search, hash } = new URL(url);
@@ -105,6 +106,10 @@ export class ServerStoreService {
     const baseUrl = normalizeUrl(enteredUrl);
     if (baseUrl === null) {
       return 'Server baseUrl must be a valid HTTP or HTTPS URL';
+    }
+    // The address of each request is added to the end
+    if (/[?#]/.test(baseUrl)) {
+      return 'Server baseUrl must end before any "?" or "#"';
     }
 
     const servers = this.servers();

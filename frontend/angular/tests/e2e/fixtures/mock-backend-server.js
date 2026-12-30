@@ -201,6 +201,11 @@ const server = http.createServer(async (request, response) => {
     }
 
     const sessionId = url.searchParams.get('session_id');
+    if (sessionId !== null && !/^0*[1-9]\d*$/.test(sessionId)) {
+      writeJson(response, 400, { error: 'Invalid session_id' });
+      return;
+    }
+
     writeJson(response, 200, {
       timestamp: getTimestamp(state.statsRequestCount),
       counting_since: state.countingSince,

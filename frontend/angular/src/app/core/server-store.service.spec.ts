@@ -72,6 +72,8 @@ describe('ServerStoreService', () => {
       ['no URL', draft('Third', ''), 'Server baseUrl must be a valid HTTP or HTTPS URL'],
       ['an invalid URL', draft('Third', 'third'), 'Server baseUrl must be a valid HTTP or HTTPS URL'],
       ['another protocol', draft('Third', 'javascript:alert(1)'), 'Server baseUrl must be a valid HTTP or HTTPS URL'],
+      ['a query', draft('Third', 'http://third:3001/web?a=1'), 'Server baseUrl must end before any "?" or "#"'],
+      ['a fragment', draft('Third', 'http://third:3001/#/monitor'), 'Server baseUrl must end before any "?" or "#"'],
       ['a name in use', draft('second', 'http://third:3001'), 'A server with name "second" already exists'],
       ['a URL in use', draft('Third', 'http://second:3001/'), 'A server with URL "http://second:3001" already exists']
     ])('explains why it refuses %s and changes nothing', (_case, refused, problem) => {
