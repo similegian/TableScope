@@ -41,6 +41,11 @@ npm start
 Open <http://localhost:4200>, choose **Add server**, and enter `http://localhost:3001` as the
 base URL.
 
+## Install it
+
+Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and follow
+[Deploying on PASOE](docs/deploy-pasoe.md). You need OpenEdge 12.8 with PASOE, but not Node.js.
+
 ## Find your way around
 
 | Path | What is there |

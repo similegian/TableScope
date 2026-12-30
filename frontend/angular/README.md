@@ -53,6 +53,18 @@ Below the version, the header shows the commit that `npm run build` was run on a
 `254c2db · 2026-12-30`. The hash ends in `-dirty` if tracked files had uncommitted changes. With
 `npm start` it shows `dev` instead.
 
+## Make a release
+
+Change the version in a pull request. After merging it, push a tag with the same version:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+GitHub Actions then runs the checks, builds the zip with [`package-release.sh`](../../scripts/package-release.sh) and creates a
+draft release. Try the zip on a PASOE instance before publishing it, because the backend has no automatic tests.
+
 ## Settings
 
 The app reads `src/assets/config.json` when it starts, so it can be changed on the server without building again. It has one

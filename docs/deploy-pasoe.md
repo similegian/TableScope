@@ -20,8 +20,6 @@ the address.
   its installation folder.
 - **A PASOE instance,** new or existing. `$CATALINA_BASE` below is its folder. For one that already runs other
   applications, read [Using an existing instance](#using-an-existing-instance) first.
-- **Node.js** on the machine where you build the app, in the version in
-  [`.node-version`](../frontend/angular/.node-version). The server does not need it.
 - **Restricted network access.** TableScope has no login. Anyone who can reach the port can see table names, activity,
   user names and process IDs. Allow only trusted machines.
 
@@ -76,18 +74,8 @@ including the `-T` part, which it replaces from the general `[AppServer.SessMgr]
 
 ## 3. Build the WAR
 
-First the app, on a machine with Node.js:
-
-```bash
-cd frontend/angular
-npm ci
-npm run build -- --base-href ./
-```
-
-`--base-href ./` lets the app run from any folder. **Without it, the page would stay blank.**
-
-Then the WAR, on a machine with OpenEdge. If that is another one, copy the project there, including
-`frontend/angular/dist`:
+Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and unzip it on a
+machine with OpenEdge. It contains the built app and the source of the API. In its folder:
 
 ```bash
 cd backend/oeabl
@@ -101,6 +89,20 @@ download, and why yours is only for your own use.
 Leave the app's `assets/config.json` as it is. Its `apiBase` applies to every server in the app, so with the default `/api`
 one app can use PASOE and other servers side by side, and the same base URL works in every copy of the app. A server has to
 [allow the copies at other addresses](#optional-use-the-app-from-another-address).
+
+### Optional: build the app yourself
+
+Without the zip, for example to try a change, build the app before the WAR. This needs Node.js, in the version in
+[`.node-version`](https://github.com/similegian/TableScope/blob/main/frontend/angular/.node-version):
+
+```bash
+cd frontend/angular
+npm ci
+npm run build -- --base-href ./
+```
+
+`--base-href ./` lets the app run from any folder. **Without it, the page would stay blank.** If OpenEdge is on another machine,
+copy the project there, including `frontend/angular/dist`.
 
 ### Optional: use the app from another address
 
@@ -142,7 +144,7 @@ The first returns `"status":"ok"`. The second lists each database from step 2.
 ## 5. Try it
 
 1. Open `http://<host>:<port>/tablescope`, which leads to the app.
-2. Check that the header shows the version and the commit you built.
+2. Check that the header shows the version you installed.
 3. Choose **Add server** and enter `http://<host>:<port>/tablescope/web` as the base URL.
 4. Choose **Connect**, and a database if there are several.
 5. Read some records from a table in another session, and choose **Refresh**. The reads of that table go up.
@@ -182,7 +184,7 @@ Users get the new version when they reload the page.
 | What you see | Likely cause |
 |---|---|
 | 403 or 404 for every API address | `openedge.properties` has no `[<instance>.tablescope.WEB]` section. Undeploy, and deploy the WAR from step 3 again |
-| 404 for `/tablescope/static/app/`, or PASOE's home page instead of the app | The WAR was built without the app. The end of the `proant` output says so. Build the app first |
+| 404 for `/tablescope/static/app/`, or PASOE's home page instead of the app | The WAR was built without the app. The end of the `proant` output says so. Use the zip, or build the app first |
 | "Could not connect" when adding the server | The base URL does not end in `/tablescope/web`, or `apiBase` in `config.json` is not `/api`. Try the `curl` commands from step 4 |
 | "Could not connect", but the `curl` commands work, and the app is at another address than the API | The server does not allow that address. See [Use the app from another address](#optional-use-the-app-from-another-address) |
 | "Could not connect" only when the app is opened over HTTPS | The server's base URL starts with `http://`, which browsers block. Use `https://` |

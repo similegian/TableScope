@@ -8,4 +8,5 @@ rcode
 *.r
 *.war
 backend/oeabl/build
+/release
 frontend/angular/test-results
