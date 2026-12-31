@@ -56,7 +56,7 @@
         <env key="DLC" value="${dlc}"/>
         <arg line="-p test/run-tests.p -cpinternal UTF-8 -cpstream UTF-8"/>
         <arg value="-param"/>
-        <arg value="ApiSourceTest.cls,WindowTest.cls -outputLocation ${test.results.dir}/windows"/>
+        <arg value="ApiSourceTest.cls,WindowTest.cls,MonitorWindowTest.cls -outputLocation ${test.results.dir}/windows"/>
       </exec>
       <run-tests-with results="${test.results.dir}/database" files="LocalSourceTest.cls">
         <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>

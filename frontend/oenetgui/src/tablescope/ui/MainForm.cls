@@ -17,10 +17,13 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
     DEFINE PRIVATE VARIABLE oSaveWarning AS MessageBar      NO-UNDO.
     DEFINE PRIVATE VARIABLE oServers     AS ServersScreen   NO-UNDO.
     DEFINE PRIVATE VARIABLE oDatabases   AS DatabasesScreen NO-UNDO.
-    DEFINE PRIVATE VARIABLE oMonitor     AS Panel           NO-UNDO.
+    DEFINE PRIVATE VARIABLE oMonitor     AS MonitorScreen   NO-UNDO.
+    DEFINE PRIVATE VARIABLE cShown       AS CHARACTER       NO-UNDO.
+    DEFINE PRIVATE VARIABLE cTitle       AS CHARACTER       NO-UNDO.
     DEFINE PRIVATE VARIABLE oHeader      AS TableLayoutPanel NO-UNDO.
     DEFINE PRIVATE VARIABLE oLogo        AS PictureBox      NO-UNDO.
     DEFINE PRIVATE VARIABLE oBrand       AS Label           NO-UNDO.
+    DEFINE PRIVATE VARIABLE oTableOnly   AS Button          NO-UNDO.
     DEFINE PRIVATE VARIABLE oOrder       AS Control         NO-UNDO EXTENT.
     /* ? until the window has a size */
     DEFINE PRIVATE VARIABLE lNarrow      AS LOGICAL         NO-UNDO INITIAL ?.
@@ -33,18 +36,19 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
         ASSIGN
             oApp                      = poApp
             oTheme                    = NEW Theme(oApp:Preferences)
-            THIS-OBJECT:Text          = "TableScope"
+            cTitle                    = "TableScope"
             THIS-OBJECT:Font          = oTheme:TextFont
             THIS-OBJECT:MinimumSize   = NEW System.Drawing.Size(420, 360)
             THIS-OBJECT:StartPosition = FormStartPosition:Manual
+            THIS-OBJECT:TopMost       = oApp:Preferences:KeepOnTop
             THIS-OBJECT:Tag           = BOX("background")
+            THIS-OBJECT:KeyPreview    = TRUE
             oContents                 = NEW Panel()
             oContents:Dock            = DockStyle:Fill
             oSaveWarning              = NEW MessageBar(oTheme)
             oServers                  = NEW ServersScreen(oApp, oTheme)
             oDatabases                = NEW DatabasesScreen(oApp, oTheme)
-            oMonitor                  = NEW Panel()
-            oMonitor:Tag              = BOX("background")
+            oMonitor                  = NEW MonitorScreen(oApp, oTheme)
             oServers:Dock             = DockStyle:Fill
             oDatabases:Dock           = DockStyle:Fill
             oMonitor:Dock             = DockStyle:Fill
@@ -66,6 +70,8 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
 
         oSaveWarning:SecondChosen:Subscribe(OnDismissSaveWarning).
         oApp:Connector:Changed:Subscribe(OnChanged).
+        oApp:Monitor:Changed:Subscribe(OnMonitorChanged).
+        oMonitor:WindowOptionChanged:Subscribe(OnWindowOption).
         THIS-OBJECT:Disposed:Subscribe(OnDisposed).
         PlaceWindow().
         FitWidth().
@@ -142,8 +148,25 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
             oHeader:Height = (IF lNarrow THEN 38 ELSE 60)
             oHeader:Padding = (IF lNarrow THEN NEW Padding(6, 3, 4, 3) ELSE NEW Padding(8, 3, 4, 3)).
         oServers:SetNarrow(lNarrow).
+        oMonitor:SetNarrow(lNarrow).
         UpdateStatus().
 
+    END METHOD.
+
+    METHOD PRIVATE VOID OnWindowOption():
+        THIS-OBJECT:TopMost = oApp:Preferences:KeepOnTop.
+        ShowParts().
+    END METHOD.
+
+    /* The other screens always have the header and the tabs */
+    METHOD PRIVATE VOID ShowParts():
+        DEFINE VARIABLE lAll AS LOGICAL NO-UNDO.
+        lAll = NOT (oApp:Preferences:TableOnly AND oApp:Connector:Screen EQ "monitor").
+        ASSIGN
+            oHeader:Visible = lAll
+            oTabs:Visible   = lAll
+            oTableOnly:Visible = oApp:Connector:Screen EQ "monitor".
+        Theme:KeepOrder(THIS-OBJECT, oOrder).
     END METHOD.
 
     METHOD PRIVATE Panel CreateHeader():
@@ -154,7 +177,7 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
             oHeader             = NEW TableLayoutPanel()
             oHeader:Dock        = DockStyle:Top
             oHeader:Height      = 64
-            oHeader:ColumnCount = 3
+            oHeader:ColumnCount = 4
             oHeader:Tag         = BOX("header")
             oLogo               = NEW PictureBox()
             oLogo:Size          = NEW System.Drawing.Size(48, 48)
@@ -163,6 +186,7 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
             oLogo:Image         = LoadImage("logo.png").
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(100))).
+        oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
 
         ASSIGN
@@ -175,12 +199,18 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
 
         ASSIGN
             oThemeButton        = oTheme:CreateIconButton(59144, "Dark mode", "theme", "header-button")
-            oThemeButton:Anchor = CAST(Progress.Util.EnumHelper:Or(AnchorStyles:Top, AnchorStyles:Right), AnchorStyles).
+            oThemeButton:Anchor = CAST(Progress.Util.EnumHelper:Or(AnchorStyles:Top, AnchorStyles:Right), AnchorStyles)
+            /* In the corner, where the table alone has the button that brings everything back. So a second click undoes the first */
+            oTableOnly          = oTheme:CreateIconButton(59200, "Table only (F11)", "table-only", "header-button")
+            oTableOnly:Anchor   = oThemeButton:Anchor
+            oTableOnly:Margin   = NEW Padding(0).
         oThemeButton:Click:Subscribe(OnTheme).
+        oTableOnly:Click:Subscribe(OnTableOnly).
 
         oHeader:Controls:Add(oLogo, 0, 0).
         oHeader:Controls:Add(oTexts, 1, 0).
         oHeader:Controls:Add(oThemeButton, 2, 0).
+        oHeader:Controls:Add(oTableOnly, 3, 0).
         RETURN oHeader.
 
     END METHOD.
@@ -228,11 +258,25 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
         END.
         oTheme:PaintAll(oTabs).
 
+        ShowParts().
         UpdateStatus().
+
+        /* Last, because opening the monitor can load its data at once */
+        IF cScreen NE cShown THEN DO:
+            IF cShown EQ "monitor" THEN oMonitor:CloseScreen().
+            cShown = cScreen.
+            IF cScreen EQ "monitor" THEN oMonitor:OpenScreen().
+        END.
 
     END METHOD.
 
     METHOD PRIVATE VOID UpdateStatus():
+
+        DEFINE VARIABLE iCritical AS INTEGER NO-UNDO.
+
+        /* In the title, so that the taskbar shows it while another app covers the window */
+        IF oApp:Connector:Screen EQ "monitor" THEN iCritical = oApp:Monitor:View:CriticalCount.
+        THIS-OBJECT:Text = (IF iCritical EQ 0 THEN "" ELSE SUBSTITUTE("(&1) ", iCritical)) + cTitle.
 
         ASSIGN
             oStatus:Text      = DescribeStatus().
@@ -291,10 +335,42 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
 
     METHOD PRIVATE VOID OnDisposed ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
         oApp:Connector:Changed:Unsubscribe(OnChanged).
+        oApp:Monitor:Changed:Unsubscribe(OnMonitorChanged).
     END METHOD.
 
     METHOD PRIVATE VOID OnChanged():
         UpdateWindow().
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+    END METHOD.
+
+    METHOD PRIVATE VOID OnMonitorChanged():
+        UpdateStatus().
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+    END METHOD.
+
+    /* F5 refreshes, wherever the focus is. F11 shows only the table and everything again, which Escape does too */
+    METHOD OVERRIDE PROTECTED VOID OnKeyDown ( INPUT poArgs AS KeyEventArgs ):
+        SUPER:OnKeyDown(poArgs).
+        IF oApp:Connector:Screen NE "monitor" THEN RETURN.
+        CASE poArgs:KeyCode:
+            WHEN Keys:F5 THEN DO:
+                poArgs:Handled = TRUE.
+                oApp:Monitor:RefreshNow().
+            END.
+            WHEN Keys:F11 THEN DO:
+                poArgs:Handled = TRUE.
+                oMonitor:SetTableOnly(NOT oApp:Preferences:TableOnly).
+            END.
+            WHEN Keys:Escape THEN
+                IF oApp:Preferences:TableOnly THEN DO:
+                    poArgs:Handled = TRUE.
+                    oMonitor:SetTableOnly(FALSE).
+                END.
+        END CASE.
         CATCH oError AS Progress.Lang.Error:
             ErrorBox:ShowError(oError).
         END CATCH.
@@ -315,7 +391,15 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
         oApp:Preferences:SetDarkMode(NOT oApp:Preferences:DarkMode).
         UpdateWindow().
         oTheme:PaintAll(THIS-OBJECT).
+        oMonitor:PaintGrid().
         oTheme:PaintTitle(THIS-OBJECT).
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+    END METHOD.
+
+    METHOD PRIVATE VOID OnTableOnly ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
+        oMonitor:SetTableOnly(TRUE).
         CATCH oError AS Progress.Lang.Error:
             ErrorBox:ShowError(oError).
         END CATCH.
