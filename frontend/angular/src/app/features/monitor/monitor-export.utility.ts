@@ -2,9 +2,7 @@ import type { ComparisonWindow } from '../../core/stats.service';
 import type { ThresholdSeverity } from '../../core/threshold-store.service';
 import type { DisplayRow } from './monitor-table.types';
 
-function getThresholdStatus(rowSeverity: ThresholdSeverity | null): 'none' | 'warning' | 'critical' {
-  return rowSeverity ?? 'none';
-}
+const THRESHOLD_LABELS: Record<ThresholdSeverity, string> = { warning: 'Warning', critical: 'Critical' };
 
 function escapeCsvValue(value: string | number): string {
   // A spreadsheet would run text that starts with one of these as a formula. The apostrophe makes it plain text
@@ -45,7 +43,7 @@ export function buildExportFilename(
 }
 
 export function buildExportCsv(displayRows: readonly DisplayRow[]): string {
-  const header = ['table_name', 'reads', 'creates', 'updates', 'deletes', 'total', 'threshold_status'];
+  const header = ['Table', 'Reads', 'Creates', 'Updates', 'Deletes', 'Total', 'Threshold'];
   const lines = displayRows.map((entry) =>
     [
       entry.row.table_name,
@@ -53,7 +51,7 @@ export function buildExportCsv(displayRows: readonly DisplayRow[]): string {
       ...(entry.row.counted === false
         ? ['', '', '', '', '']
         : [entry.row.reads, entry.row.creates, entry.row.updates, entry.row.deletes, entry.row.total]),
-      getThresholdStatus(entry.rowSeverity)
+      entry.rowSeverity === null ? 'None' : THRESHOLD_LABELS[entry.rowSeverity]
     ]
       .map((value) => escapeCsvValue(value))
       .join(',')

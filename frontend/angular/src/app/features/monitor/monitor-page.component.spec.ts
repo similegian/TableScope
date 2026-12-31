@@ -756,9 +756,9 @@ describe('MonitorPageComponent', () => {
       const { name, content } = await exportCsv();
       expect(name).toBe('tablescope_local_sports_since_reset_all-sessions_refresh-1.csv');
       expect(content.split('\n')).toEqual([
-        'table_name,reads,creates,updates,deletes,total,threshold_status',
-        'customer,100,0,0,0,100,warning',
-        '"odd,""name""",5,2,0,0,7,none'
+        'Table,Reads,Creates,Updates,Deletes,Total,Threshold',
+        'customer,100,0,0,0,100,Warning',
+        '"odd,""name""",5,2,0,0,7,None'
       ]);
     });
 
