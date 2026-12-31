@@ -26,6 +26,9 @@
         <pathelement path="${backend.dir}/src"/>
       </propath>
     </PCTCompile>
+    <copy todir="${build.dir}/rcode">
+      <fileset dir="src" includes="**/*.png, **/*.json"/>
+    </copy>
   </target>
 
   <target name="test" depends="compile" description="Runs the tests, partly with a temporary database">
@@ -48,12 +51,12 @@
     <test-database-command program="_mprosrv" arguments="-tablerangesize 10"/>
     <parallel>
       <run-tests-with results="${test.results.dir}" files="*Test.cls" not="LocalSourceTest.cls, ApiSourceTest.cls, *WindowTest.cls"/>
-      <!-- Needs the event loop of .NET. Batch mode does not have it, and the tasks of PCT always use it -->
+      <!-- These need the event loop or the windows of .NET. Batch mode does not have them, and the tasks of PCT always use it -->
       <exec executable="${dlc}/bin/prowin.exe" timeout="60000">
         <env key="DLC" value="${dlc}"/>
         <arg line="-p test/run-tests.p -cpinternal UTF-8 -cpstream UTF-8"/>
         <arg value="-param"/>
-        <arg value="ApiSourceTest.cls -outputLocation ${test.results.dir}/windows"/>
+        <arg value="ApiSourceTest.cls,WindowTest.cls -outputLocation ${test.results.dir}/windows"/>
       </exec>
       <run-tests-with results="${test.results.dir}/database" files="LocalSourceTest.cls">
         <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>
