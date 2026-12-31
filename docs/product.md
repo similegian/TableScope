@@ -57,7 +57,7 @@ All figures are changes since a baseline, never raw counters.
 - Thresholds mark a value that reaches a limit as warning or critical. Critical wins. Each mark has a text label too, so it does not
   depend on colour.
 - The CSV export contains the rows as shown, on all pages. Its name says which server, database, window and session it is from, and
-  whether the data was stale.
+  whether the data was stale. Its headings are for people, as on the screen, not for programs.
 
 ### Refreshing
 

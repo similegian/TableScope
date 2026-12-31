@@ -346,7 +346,7 @@ test('export triggers download with correct filename format and stale suffix han
   const csvContent = fs.readFileSync(downloadPath, 'utf8');
   
   // Verify CSV structure has the required header
-  expect(csvContent).toContain('table_name,reads,creates,updates,deletes,total,threshold_status');
+  expect(csvContent).toContain('Table,Reads,Creates,Updates,Deletes,Total,Threshold');
   
   // Verify it contains the expected table data
   expect(csvContent).toContain('customer');
@@ -381,7 +381,7 @@ test('export includes stale suffix when data is stale', async ({ page }) => {
   const csvContent = fs.readFileSync(downloadPath, 'utf8');
   
   // Verify CSV structure and data are still present
-  expect(csvContent).toContain('table_name,reads,creates,updates,deletes,total,threshold_status');
+  expect(csvContent).toContain('Table,Reads,Creates,Updates,Deletes,Total,Threshold');
   expect(csvContent).toContain('customer');
 });
 
@@ -411,9 +411,9 @@ test('export with session filter includes session in filename', async ({ page })
   const csvContent = fs.readFileSync(downloadPath, 'utf8');
   
   expect(csvContent.split('\n').slice(1)).toEqual([
-    'customer,70,2,5,0,77,none',
-    'order,20,1,1,0,22,none',
-    'invoice,0,0,0,0,0,none'
+    'customer,70,2,5,0,77,None',
+    'order,20,1,1,0,22,None',
+    'invoice,0,0,0,0,0,None'
   ]);
 });
 
