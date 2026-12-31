@@ -153,7 +153,7 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         return;
       }
 
-      const databases = Array.isArray(response.databases) ? response.databases : [];
+      const { databases } = response;
       this.databaseStore.setDatabases(databases);
       if (this.databaseStore.activeDatabase() === null) {
         this.sessionStore.clearSessions();
@@ -227,9 +227,7 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         this.sessionStore.setSessions(getSessionsFromResponse(response));
       }
     } catch {
-      if (attempt === this.selectionAttempt) {
-        this.sessionStore.clearSessions();
-      }
+      // A saved session stays, and the monitor checks it before it shows its activity
     }
   }
 

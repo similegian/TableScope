@@ -30,7 +30,10 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - Choosing another server, database or session clears the data and starts new baselines.
 - If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
   different one.
-- If the app cannot check that the selected session is still the same one, it keeps the last data, marks it as stale and says why.
+- If the app cannot check that the selected session is still the same one, it keeps the session and the last data, marks the data as
+  stale and says why. That includes the start. It never shows all sessions instead.
+- If the list of databases or sessions is missing, or an entry has no usable ID, the request has failed. It does not say that
+  something is gone.
 
 ### Numbers
 
@@ -64,6 +67,8 @@ All figures are changes since a baseline, never raw counters.
 - Manual, or every 3, 5, 10 or 30 seconds.
 - An automatic refresh is skipped while another one is running. Otherwise a server slower than the interval would never get to
   answer.
+- If only the list of sessions cannot be loaded while all sessions are shown, the old list stays without a message. The numbers are
+  right, and a session is checked before its activity is shown.
 - If a refresh fails, the last data stays, marked as stale. Failed requests are not repeated, because the next refresh does that.
 - Screen readers announce manual refreshes, stale data and errors, but not every automatic refresh.
 

@@ -13,7 +13,7 @@ export interface SessionEntry {
 }
 
 // Databases give the number of an ended session to a new one, so the start tells them apart. Null if it is unknown
-interface SelectedSession {
+export interface SelectedSession {
   session_id: number;
   started_at: string | null;
 }
@@ -43,7 +43,8 @@ export class SessionStoreService {
   private readonly selectionVersionState = signal(0);
 
   public readonly sessions = this.sessionsState.asReadonly();
-  // Null means all sessions
+  // Null means all sessions. Remembers the start of the session, even if a later list leaves it out
+  public readonly selectedSession = this.selectedState.value;
   public readonly activeSessionId = computed(() => this.selectedState.value()?.session_id ?? null);
   public readonly activeSession = computed(() => {
     const selected = this.selectedState.value();

@@ -189,6 +189,23 @@ describe('ApiService', () => {
     });
   });
 
+  it.each([undefined, null, [null], [{}], [{ db_id: '' }], [{ db_id: 5 }]])('refuses %j as a list of databases', (databases) => {
+    const failed = vi.fn();
+    service.getDatabases('https://example.com').subscribe({ error: failed });
+    httpMock.expectOne('https://example.com/api/databases').flush({ databases });
+    expect(failed).toHaveBeenCalledWith(expect.any(TypeError));
+  });
+
+  it.each([undefined, null, [null], [{}], [{ session_id: '8' }], [{ session_id: 0 }], [{ session_id: -1 }], [{ session_id: 1.5 }]])(
+    'refuses %j as a list of sessions',
+    (sessions) => {
+      const failed = vi.fn();
+      service.getSessions('https://example.com', 'db').subscribe({ error: failed });
+      httpMock.expectOne('https://example.com/api/databases/db/sessions').flush({ sessions });
+      expect(failed).toHaveBeenCalledWith(expect.any(TypeError));
+    }
+  );
+
   describe('table stats', (): void => {
     it('should call GET /api/databases/{db_id}/stats without session ID', () => {
       const mockResponse: TableStatsResponse = {

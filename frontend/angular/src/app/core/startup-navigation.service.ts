@@ -80,10 +80,13 @@ export class StartupNavigationService {
       return '/servers';
     }
 
-    const databases = Array.isArray(response.databases) ? response.databases : [];
+    const { databases } = response;
     this.databaseStore.setDatabases(databases);
-    if (databases.length === 0) {
+    if (this.databaseStore.activeDatabase() === null) {
+      // The saved session belongs to a database that is gone. Another one may use the same number
       this.sessionStore.clearSessions();
+    }
+    if (databases.length === 0) {
       this.fail(attempt, `No databases are configured for "${server.name}".`);
       return '/servers';
     }
@@ -95,7 +98,6 @@ export class StartupNavigationService {
 
     const database = this.databaseStore.activeDatabase();
     if (database === null) {
-      this.sessionStore.clearSessions();
       return '/databases';
     }
 
@@ -110,9 +112,7 @@ export class StartupNavigationService {
         this.sessionStore.setSessions(getSessionsFromResponse(response));
       }
     } catch {
-      if (attempt === this.attempt) {
-        this.sessionStore.clearSessions();
-      }
+      // The saved session stays, and the monitor checks it before it shows its activity
     }
   }
 
