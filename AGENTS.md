@@ -40,4 +40,5 @@ cover PASOE itself, so try changes on an instance too. Say so if either was not 
 - **Angular:** follow the guide for the installed version, `frontend/angular/node_modules/@angular/core/resources/best-practices.md`,
   and the sections on tests, styling and dialogs in `frontend/angular/README.md`.
 - **Accessibility:** WCAG 2.1 AA. The browser tests check every screen with axe, in light and dark.
-- **ABL:** `data/TableStats.cls` reads the database and knows nothing about HTTP or JSON. `TableScopeHandler.cls` does the rest.
+- **ABL:** `data/TableStats.cls` reads the database and knows nothing about HTTP or JSON. `api/ResponseBuilder.cls` builds the
+  JSON answers and knows nothing about HTTP. `TableScopeHandler.cls` does the rest.
