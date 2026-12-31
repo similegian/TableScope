@@ -275,11 +275,11 @@ test('auto-refresh updates the last updated timestamp across cycles', async ({ p
   const timestamp = page.getByText('Last updated').first();
   const firstValue = await timestamp.textContent();
 
-  await page.getByRole('combobox', { name: 'Auto-refresh interval' }).selectOption('5');
-  await expect(page.getByText('Auto-refresh every 5s')).toBeVisible();
-  await page.waitForTimeout(5500);
+  await page.getByRole('combobox', { name: 'Auto-refresh interval' }).selectOption('3');
+  await expect(page.getByText('Auto-refresh every 3s')).toBeVisible();
+  await page.waitForTimeout(3500);
   const secondValue = await timestamp.textContent();
-  await page.waitForTimeout(5500);
+  await page.waitForTimeout(3500);
   const thirdValue = await timestamp.textContent();
 
   expect(secondValue).not.toBe(firstValue);

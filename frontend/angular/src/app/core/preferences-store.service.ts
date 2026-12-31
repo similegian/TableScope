@@ -5,7 +5,10 @@ import { persistedSignal } from './persisted-signal.utility';
 import type { ComparisonWindow } from './stats.service';
 
 export type ThemeMode = 'light' | 'dark';
-export type AutoRefreshIntervalSeconds = 0 | 5 | 10 | 30;
+
+// 0 is off
+export const AUTO_REFRESH_INTERVALS = [0, 3, 5, 10, 30] as const;
+export type AutoRefreshIntervalSeconds = (typeof AUTO_REFRESH_INTERVALS)[number];
 
 interface Preferences {
   themeMode: ThemeMode;
@@ -17,7 +20,6 @@ interface Preferences {
 
 const COMPARISON_WINDOWS: readonly ComparisonWindow[] = ['since_reset', 'since_last_refresh', 'since_database_start'];
 const PAGE_SIZES: readonly number[] = [10, 25, 50, 100];
-const AUTO_REFRESH_INTERVALS: readonly AutoRefreshIntervalSeconds[] = [0, 5, 10, 30];
 
 function parsePreferences(stored: unknown): Preferences {
   const saved = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Record<keyof Preferences, unknown>>;

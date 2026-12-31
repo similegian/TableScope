@@ -8,7 +8,7 @@ import { DatabaseStoreService } from '../../core/database-store.service';
 import { FooterService, type FooterState } from '../../core/footer.service';
 import { PinStoreService } from '../../core/pin-store.service';
 import { PollingService } from '../../core/polling.service';
-import { PreferencesStoreService } from '../../core/preferences-store.service';
+import { PreferencesStoreService, type AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
 import { getSessionsFromResponse } from '../../core/session-response.utility';
 import { ServerStoreService } from '../../core/server-store.service';
 import { StatsService, type ComparisonWindow, type TableDeltaRow } from '../../core/stats.service';
@@ -227,11 +227,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
     this.footerService.goToPage(0);
   }
 
-  protected handleAutoRefreshIntervalChange(intervalSeconds: number): void {
-    if (intervalSeconds !== 0 && intervalSeconds !== 5 && intervalSeconds !== 10 && intervalSeconds !== 30) {
-      return;
-    }
-
+  protected handleAutoRefreshIntervalChange(intervalSeconds: AutoRefreshIntervalSeconds): void {
     this.preferencesStore.setAutoRefreshIntervalSeconds(intervalSeconds);
     this.syncAutoRefresh();
   }
