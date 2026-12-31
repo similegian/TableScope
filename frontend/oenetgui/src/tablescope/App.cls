@@ -15,6 +15,19 @@ CLASS tablescope.App:
     DEFINE PUBLIC PROPERTY Connector   AS Connector        NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY Monitor     AS Monitor          NO-UNDO GET. PRIVATE SET.
 
+    /* The build writes it. Blank when the app runs from its source */
+    DEFINE PUBLIC PROPERTY Version AS CHARACTER NO-UNDO
+        GET():
+            DEFINE VARIABLE cFile    AS CHARACTER NO-UNDO.
+            DEFINE VARIABLE cVersion AS CHARACTER NO-UNDO.
+            cFile = SEARCH("tablescope/version.txt").
+            IF cFile EQ ? THEN RETURN "".
+            INPUT FROM VALUE(cFile).
+            IMPORT UNFORMATTED cVersion.
+            INPUT CLOSE.
+            RETURN TRIM(cVersion).
+        END GET.
+
     /* poFinder is ? except in tests */
     CONSTRUCTOR PUBLIC App ( INPUT pcSettingsFile AS CHARACTER, INPUT poFinder AS ISourceFinder ):
         ASSIGN

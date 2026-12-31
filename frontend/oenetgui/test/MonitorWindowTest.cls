@@ -15,6 +15,7 @@ CLASS MonitorWindowTest:
     DEFINE PRIVATE VARIABLE oApp    AS App          NO-UNDO.
     DEFINE PRIVATE VARIABLE oForm   AS MainForm     NO-UNDO.
     DEFINE PRIVATE VARIABLE oGrid   AS DataGridView NO-UNDO.
+    DEFINE PRIVATE VARIABLE cDialog AS CHARACTER    NO-UNDO.
 
     /* On the monitor screen, with the sessions but without data */
     @Setup.
@@ -218,6 +219,55 @@ CLASS MonitorWindowTest:
         Assert:IsTrue(IsVisible("windows")).
         Assert:IsFalse(IsVisible("options")).
         Assert:Equals("a|9  CRIT|-|-|-|9", GetRow(0)).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID ChangesThresholdRules():
+        DEFINE VARIABLE oDialog AS ThresholdDialog NO-UNDO.
+        AnswerStats("a:9:0:0:0,b:5:0:0:0").
+        oDialog = NEW ThresholdDialog(oApp, NEW Theme(oApp:Preferences)).
+        oDialog:Show().
+        Assert:IsTrue(Windows:ShowsText(oDialog, "No rules for this database yet.")).
+        Windows:FindControl(oDialog, "limit"):Text = "0".
+        Windows:PressIn(oDialog, "save").
+        Assert:IsTrue(Windows:ShowsText(oDialog, "Enter a positive whole number as the limit.")).
+        ChooseIn(oDialog, "metric", "Reads").
+        Windows:FindControl(oDialog, "limit"):Text = "5".
+        Windows:PressIn(oDialog, "save").
+        Assert:IsFalse(Windows:ShowsText(oDialog, "Enter a positive whole number as the limit.")).
+        Assert:IsTrue(Windows:ShowsText(oDialog, "Reads from 5: warning")).
+        /* The table shows it at once */
+        Assert:Equals("b|5  WARN|-|-|-|5", GetRow(1)).
+        /* A rule that gets another severity replaces the old one */
+        Windows:PressIn(oDialog, "edit|reads|warning").
+        Assert:Equals("5", Windows:FindControl(oDialog, "limit"):Text).
+        ChooseIn(oDialog, "severity", "Critical").
+        Windows:PressIn(oDialog, "save").
+        Assert:Equals(1, oApp:Marks:GetRules():Length).
+        Assert:Equals("b|5  CRIT|-|-|-|5", GetRow(1)).
+        Windows:PressIn(oDialog, "delete|reads|critical").
+        Assert:Equals("b|5|-|-|-|5", GetRow(1)).
+        Assert:Equals("", Windows:FindCutOff(oDialog)).
+        oDialog:Dispose().
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID OpensTheRealThresholdDialog():
+        DEFINE VARIABLE oTimer AS Timer NO-UNDO.
+        Windows:AllowDialogs().
+        oTimer = NEW Timer().
+        oTimer:Interval = 300.
+        oTimer:Tick:Subscribe(CloseDialog).
+        oTimer:Start().
+        Windows:PressIn(oForm, "thresholds").
+        oTimer:Dispose().
+        Assert:Equals("Threshold rules", cDialog).
+    END METHOD.
+
+    METHOD PRIVATE VOID CloseDialog ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
+        CAST(poSender, Timer):Stop().
+        cDialog = Application:OpenForms[Application:OpenForms:Count - 1]:Text.
+        Windows:PressIn(Application:OpenForms[Application:OpenForms:Count - 1], "close").
     END METHOD.
 
     @Test.

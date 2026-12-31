@@ -432,6 +432,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         DEFINE VARIABLE oLabel   AS Label           NO-UNDO.
         DEFINE VARIABLE oRefresh AS Button          NO-UNDO.
         DEFINE VARIABLE oReset   AS Button          NO-UNDO.
+        DEFINE VARIABLE oThresholds AS Button       NO-UNDO.
         DEFINE VARIABLE i        AS INTEGER         NO-UNDO.
 
         ASSIGN
@@ -479,6 +480,8 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oKeepOnTop:AutoSize          = TRUE
             oKeepOnTop:Tag               = BOX("text")
             oKeepOnTop:Margin            = NEW Padding(0, 6, 12, 0)
+            oThresholds                  = oTheme:CreateButton("T&hresholds...", "thresholds", "secondary")
+            oThresholds:Padding          = NEW Padding(2)
             /* A check box that looks like a button, so that screen readers say whether the options are open */
             oOptionsButton               = NEW CheckBox()
             oOptionsButton:Name          = "options"
@@ -513,6 +516,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oOptions:Controls:Add(oIntervals).
         oOptions:Controls:Add(oHideInactive).
         oOptions:Controls:Add(oKeepOnTop).
+        oOptions:Controls:Add(oThresholds).
 
         oSearch:TextChanged:Subscribe(OnInput).
         oSessions:SelectedIndexChanged:Subscribe(OnInput).
@@ -524,6 +528,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oRefresh:Click:Subscribe(OnInput).
         oReset:Click:Subscribe(OnInput).
         oExport:Click:Subscribe(OnInput).
+        oThresholds:Click:Subscribe(OnInput).
         oTheme:SetIcon(oOptionsButton, 59136, "Options").
         /* By itself it would be lower than the real buttons */
         oOptionsButton:Size = NEW System.Drawing.Size(32, 28).
@@ -771,6 +776,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             WHEN "intervals"     THEN oMonitor:ChooseRefreshInterval(INTEGER(ENTRY(oIntervals:SelectedIndex + 1, Preferences:RefreshIntervals))).
             WHEN "hide-inactive" THEN oMonitor:HideInactive(oHideInactive:Checked).
             WHEN "options"       THEN ShowParts().
+            WHEN "thresholds"    THEN EditThresholds().
             WHEN "show-all"      THEN SetTableOnly(FALSE).
             WHEN "keep-on-top"   THEN DO:
                 oApp:Preferences:SetKeepOnTop(oKeepOnTop:Checked).
@@ -794,6 +800,18 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             ErrorBox:ShowError(oError).
         END CATCH.
 
+    END METHOD.
+
+    METHOD PRIVATE VOID EditThresholds():
+        DEFINE VARIABLE oDialog AS ThresholdDialog NO-UNDO.
+        DEFINE VARIABLE oWindow AS Form            NO-UNDO.
+        ASSIGN
+            oDialog = NEW ThresholdDialog(oApp, oTheme)
+            oWindow = THIS-OBJECT:FindForm().
+        WAIT-FOR oDialog:ShowDialog(oWindow).
+        FINALLY:
+            IF VALID-OBJECT(oDialog) THEN oDialog:Dispose().
+        END FINALLY.
     END METHOD.
 
     METHOD PRIVATE VOID ExportRows():

@@ -149,6 +149,11 @@ CLASS WindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID ShowsItsVersion():
+        Assert:IsTrue(oForm:Text MATCHES "TableScope *.*.*").
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID StartsAtTheSideAndRemembersItsPlace():
         DEFINE VARIABLE oOther AS MainForm NO-UNDO.
         DEFINE VARIABLE oArea  AS System.Drawing.Rectangle NO-UNDO.

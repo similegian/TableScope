@@ -36,7 +36,7 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
         ASSIGN
             oApp                      = poApp
             oTheme                    = NEW Theme(oApp:Preferences)
-            cTitle                    = "TableScope"
+            cTitle                    = TRIM("TableScope " + oApp:Version)
             THIS-OBJECT:Font          = oTheme:TextFont
             THIS-OBJECT:MinimumSize   = NEW System.Drawing.Size(420, 360)
             THIS-OBJECT:StartPosition = FormStartPosition:Manual

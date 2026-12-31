@@ -26,6 +26,16 @@
         <pathelement path="${backend.dir}/src"/>
       </propath>
     </PCTCompile>
+    <!-- All parts of TableScope have the same version, and it is set only there -->
+    <loadfile property="version" srcFile="../angular/package.json">
+      <filterchain>
+        <tokenfilter>
+          <containsregex pattern="^\s*&quot;version&quot;:\s*&quot;([^&quot;]+)&quot;.*$" replace="\1"/>
+        </tokenfilter>
+        <striplinebreaks/>
+      </filterchain>
+    </loadfile>
+    <echo file="${build.dir}/rcode/tablescope/version.txt">${version}${line.separator}</echo>
     <copy todir="${build.dir}/rcode">
       <fileset dir="src" includes="**/*.png, **/*.json"/>
     </copy>
