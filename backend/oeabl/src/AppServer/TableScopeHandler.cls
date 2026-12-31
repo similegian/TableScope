@@ -304,13 +304,16 @@ CLASS TableScopeHandler INHERITS WebHandler:
         DEFINE VARIABLE dtSince AS DATETIME-TZ NO-UNDO.
         DEFINE VARIABLE i       AS INTEGER     NO-UNDO.
 
-        /* If the statistics are reset meanwhile, some counters are from before that, so read them again */
+        /* If the statistics are reset meanwhile, some counters are from before that, so read them again.
+           If that happens twice, an error is better than wrong counters: clients keep what they have */
         DO i = 1 TO 2:
             dtSince = THIS-OBJECT:GetCountingSince(pcDbId).
             hTables = (IF piConnUsr EQ ?
                        THEN data.TableStats:GetDbStats(pcDbId)
                        ELSE data.TableStats:GetDbSessionStats(pcDbId, piConnUsr)).
             IF THIS-OBJECT:GetCountingSince(pcDbId) EQ dtSince THEN LEAVE.
+            IF i EQ 2 THEN
+                UNDO, THROW NEW Progress.Lang.AppError("The statistics were reset during both reads", 0).
         END.
 
         oBody = NEW JsonObject().

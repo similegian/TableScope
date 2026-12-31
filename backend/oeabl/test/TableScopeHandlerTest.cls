@@ -147,11 +147,29 @@ CLASS TableScopeHandlerTest:
 
     @Test.
     METHOD PUBLIC VOID ReadsAgainIfStatisticsAreResetMeanwhile():
-        oHandler:StatisticsAreReset = TRUE.
+        oHandler:Resets = 1.
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
         /* Fails for the time before the reset, which is too old */
         AssertUtc(oHandler:Body:GetCharacter("counting_since")).
         Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID FailsIfStatisticsAreResetDuringBothReads():
+
+        DEFINE VARIABLE iStatus AS INTEGER NO-UNDO.
+
+        oHandler:Resets = 3.
+        DO ON ERROR UNDO, THROW:
+            oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "").
+            CATCH oError AS Progress.Lang.AppError:
+                /* PASOE does this with an error from HandleGet */
+                iStatus = oHandler:Fail(oError).
+            END CATCH.
+        END.
+        Assert:Equals(500, iStatus).
+        Assert:Equals("Internal server error", oHandler:Body:GetCharacter("error")).
+
     END METHOD.
 
     @Test.
