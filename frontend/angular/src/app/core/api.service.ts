@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { timeout } from 'rxjs/operators';
+import { map, timeout } from 'rxjs/operators';
 import type { Observable } from 'rxjs';
 
 import { ConfigService } from './config.service';
@@ -40,6 +40,26 @@ export interface TableStatsResponse {
   tables: TableStatsResponseRow[];
 }
 
+// Without a complete list, an answer does not say what is gone, so it counts as a failed request
+function requireList<Name extends string, Response extends Record<Name, unknown[]>>(
+  name: Name,
+  hasId: (entry: Record<string, unknown>) => boolean
+): (response: Response) => Response {
+  return (response) => {
+    const list: unknown = (response as Partial<Response> | null)?.[name];
+    if (!Array.isArray(list) || list.some((entry: unknown) => typeof entry !== 'object' || entry === null || !hasId({ ...entry }))) {
+      throw new TypeError(`The answer has no usable list of ${name}.`);
+    }
+    return response;
+  };
+}
+
+const requireDatabases = requireList<'databases', DatabasesResponse>('databases', ({ db_id }) => typeof db_id === 'string' && db_id !== '');
+const requireSessions = requireList<'sessions', SessionsResponse>(
+  'sessions',
+  ({ session_id }) => typeof session_id === 'number' && Number.isInteger(session_id) && session_id > 0
+);
+
 @Injectable({
   providedIn: 'root'
 })
@@ -54,13 +74,13 @@ export class ApiService {
 
   public getDatabases(serverBaseUrl: string): Observable<DatabasesResponse> {
     const url = this.buildUrl(serverBaseUrl, '/databases');
-    return this.httpClient.get<DatabasesResponse>(url).pipe(timeout(10_000));
+    return this.httpClient.get<DatabasesResponse>(url).pipe(timeout(10_000), map(requireDatabases));
   }
 
   public getSessions(serverBaseUrl: string, databaseId: string): Observable<SessionsResponse> {
     const encodedDatabaseId = encodeURIComponent(databaseId);
     const url = this.buildUrl(serverBaseUrl, `/databases/${encodedDatabaseId}/sessions`);
-    return this.httpClient.get<SessionsResponse>(url).pipe(timeout(10_000));
+    return this.httpClient.get<SessionsResponse>(url).pipe(timeout(10_000), map(requireSessions));
   }
 
   public getTableStats(serverBaseUrl: string, databaseId: string, sessionId: number | null = null): Observable<TableStatsResponse> {

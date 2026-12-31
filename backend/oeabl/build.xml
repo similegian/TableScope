@@ -50,7 +50,7 @@
     <mkdir dir="${build.dir}/rcode"/>
     <PCTCompile destDir="${build.dir}/rcode" xrefDir="${build.dir}/xref" dlcHome="${dlc}" graphicalMode="false" relativePaths="true">
       <fileset dir="src/AppServer" includes="*.cls"/>
-      <fileset dir="src" includes="data/*.cls"/>
+      <fileset dir="src" includes="api/*.cls, data/*.cls"/>
       <propath>
         <pathelement path="src/AppServer"/>
         <pathelement path="src"/>

@@ -397,7 +397,8 @@ describe('DatabaseSelectorPageComponent', () => {
       http.expectOne(`${databasesUrl}/inventory/sessions`).error(new ProgressEvent('Network error'));
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(sessionStore.activeSessionId()).toBeNull();
+      // The monitor checks it again before it shows its activity
+      expect(sessionStore.activeSessionId()).toBe(1);
       expect(navigateSpy).toHaveBeenCalledWith('/monitor');
     });
 

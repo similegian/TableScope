@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Builds build/TableScope, a folder with the app, with the Ant that comes with OpenEdge. Needs Windows:  proant  -->
+<project name="TableScope-OENetGUI" default="app">
+
+  <property environment="env"/>
+  <property name="dlc" value="${env.DLC}"/>
+  <property name="build.dir" location="build"/>
+  <!-- The app reads its own database connections with the classes of the backend -->
+  <property name="backend.dir" location="../../backend/oeabl"/>
+
+  <taskdef resource="PCT.properties" classpath="${dlc}/pct/PCT.jar"/>
+
+  <target name="clean">
+    <delete dir="${build.dir}"/>
+  </target>
+
+  <!-- Without a database, because the names in its schema could be mistaken for those of the classes -->
+  <target name="compile" depends="clean" description="Compiles the app">
+    <mkdir dir="${build.dir}/rcode"/>
+    <PCTCompile destDir="${build.dir}/rcode" xrefDir="${build.dir}/xref" dlcHome="${dlc}" graphicalMode="true"
+                relativePaths="true" cpinternal="UTF-8" cpstream="UTF-8">
+      <fileset dir="src" includes="**/*.cls, **/*.p"/>
+      <fileset dir="${backend.dir}/src" includes="api/*.cls, data/*.cls"/>
+      <propath>
+        <pathelement path="src"/>
+        <pathelement path="${backend.dir}/src"/>
+      </propath>
+    </PCTCompile>
+    <!-- All parts of TableScope have the same version, and it is set only there -->
+    <loadfile property="version" srcFile="../angular/package.json">
+      <filterchain>
+        <tokenfilter>
+          <containsregex pattern="^\s*&quot;version&quot;:\s*&quot;([^&quot;]+)&quot;.*$" replace="\1"/>
+        </tokenfilter>
+        <striplinebreaks/>
+      </filterchain>
+    </loadfile>
+    <echo file="${build.dir}/rcode/tablescope/version.txt">${version}${line.separator}</echo>
+    <copy todir="${build.dir}/rcode">
+      <fileset dir="src" includes="**/*.png, **/*.json"/>
+    </copy>
+  </target>
+
+  <target name="app" depends="compile" description="Puts the app and its start file into one folder">
+    <copy todir="${build.dir}/TableScope/app">
+      <fileset dir="${build.dir}/rcode"/>
+    </copy>
+    <pathconvert property="dlc.windows" dirsep="\">
+      <path location="${dlc}"/>
+    </pathconvert>
+    <copy file="deploy/TableScope.bat" todir="${build.dir}/TableScope">
+      <filterset>
+        <filter token="DLC" value="${dlc.windows}"/>
+      </filterset>
+    </copy>
+    <!-- Git may have changed the ends of the lines -->
+    <fixcrlf srcdir="${build.dir}/TableScope" includes="*.bat" eol="crlf"/>
+    <echo>Built ${build.dir}/TableScope. Copy the folder to where you want it, and start TableScope.bat in it.</echo>
+  </target>
+
+  <target name="test" depends="compile" description="Runs the tests, partly with a temporary database">
+    <property name="test.db.dir" location="${build.dir}/testdb"/>
+    <property name="test.results.dir" location="${build.dir}/test-results"/>
+    <mkdir dir="${test.db.dir}"/>
+    <mkdir dir="${test.results.dir}/database"/>
+    <mkdir dir="${test.results.dir}/windows"/>
+    <PCTCreateBase dbName="testdb" destDir="${test.db.dir}" schemaFile="${backend.dir}/test/schema.df" dlcHome="${dlc}"/>
+    <!-- Goes on after any error, so that the database is always shut down -->
+    <subant target="run-tests" buildpath="." inheritall="true" failonerror="false"/>
+    <test-database-command program="_mprshut" arguments="-by"/>
+    <check-results file="${test.results.dir}/results.xml" name="logic"/>
+    <check-results file="${test.results.dir}/database/results.xml" name="database"/>
+    <check-results file="${test.results.dir}/windows/results.xml" name="windows"/>
+  </target>
+
+  <!-- Only for the target above, which stops the database -->
+  <target name="run-tests">
+    <test-database-command program="_mprosrv" arguments="-tablerangesize 10"/>
+    <parallel>
+      <run-tests-with results="${test.results.dir}" files="*Test.cls" not="LocalSourceTest.cls, ApiSourceTest.cls, *WindowTest.cls"/>
+      <!-- These need the event loop or the windows of .NET. Batch mode does not have them, and the tasks of PCT always use it -->
+      <exec executable="${dlc}/bin/prowin.exe" timeout="60000">
+        <env key="DLC" value="${dlc}"/>
+        <arg line="-p test/run-tests.p -cpinternal UTF-8 -cpstream UTF-8"/>
+        <arg value="-param"/>
+        <arg value="ApiSourceTest.cls,WindowTest.cls,MonitorWindowTest.cls -outputLocation ${test.results.dir}/windows"/>
+      </exec>
+      <run-tests-with results="${test.results.dir}/database" files="LocalSourceTest.cls">
+        <DBConnection dbName="testdb" dbDir="${test.db.dir}" logicalName="testdb"/>
+      </run-tests-with>
+    </parallel>
+  </target>
+
+  <macrodef name="run-tests-with">
+    <attribute name="results"/>
+    <attribute name="files"/>
+    <attribute name="not" default=""/>
+    <element name="connection" implicit="true" optional="true"/>
+    <sequential>
+      <ABLUnit destDir="@{results}" dlcHome="${dlc}" graphicalMode="true" failOnError="false" cpinternal="UTF-8" cpstream="UTF-8">
+        <fileset dir="test" includes="@{files}" excludes="@{not}"/>
+        <propath>
+          <pathelement path="test"/>
+          <pathelement path="${build.dir}/rcode"/>
+          <!-- For the include files -->
+          <pathelement path="src"/>
+        </propath>
+        <env key="DLC" value="${dlc}"/>
+        <connection/>
+      </ABLUnit>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="check-results">
+    <attribute name="file"/>
+    <attribute name="name"/>
+    <sequential>
+      <xmlproperty file="@{file}" prefix="@{name}"/>
+      <fail message="Tests failed, or none were run. See @{file}">
+        <condition>
+          <not>
+            <and>
+              <matches string="${@{name}.testsuites(tests)}" pattern="^[1-9]"/>
+              <equals arg1="${@{name}.testsuites(failures)}" arg2="0"/>
+              <equals arg1="${@{name}.testsuites(errors)}" arg2="0"/>
+            </and>
+          </not>
+        </condition>
+      </fail>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="test-database-command">
+    <attribute name="program"/>
+    <attribute name="arguments"/>
+    <sequential>
+      <exec executable="${dlc}/bin/@{program}" dir="${test.db.dir}" failonerror="true" output="${test.db.dir}/@{program}.txt">
+        <env key="DLC" value="${dlc}"/>
+        <arg line="testdb @{arguments}"/>
+      </exec>
+    </sequential>
+  </macrodef>
+</project>

@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import type { SessionEntry } from '../../core/session-store.service';
 import { formatSessionLabel } from './controls-bar.utility';
 
@@ -18,6 +18,9 @@ import { formatSessionLabel } from './controls-bar.utility';
             {{ formatSessionLabel(session) }}
           </option>
         }
+        @if (uncheckedSessionId(); as sessionId) {
+          <option [value]="sessionId" selected>{{ sessionId }} · not checked</option>
+        }
       </select>
     </label>
   `,
@@ -27,6 +30,12 @@ export class SessionSelectorDropdownComponent {
   readonly selectedSessionId = input<number | null>(null);
   readonly sessions = input<readonly SessionEntry[]>([]);
   readonly sessionSelect = output<number | null>();
+
+  // After a failed start. Without it, the menu would show all sessions as chosen, and nobody could choose them
+  protected readonly uncheckedSessionId = computed(() => {
+    const selected = this.selectedSessionId();
+    return this.sessions().some((session) => session.session_id === selected) ? null : selected;
+  });
 
   protected handleSessionChange(event: Event): void {
     const target = event.target;

@@ -43,6 +43,21 @@ describe('SessionSelectorDropdownComponent', () => {
     expect(menu().value).toBe('');
   });
 
+  it('shows a selected session that is not in the list, so that the user can leave it', () => {
+    fixture.componentRef.setInput('selectedSessionId', 7);
+    fixture.detectChanges();
+    expect(menu().value).toBe('7');
+    expect(menu().selectedOptions[0]?.textContent.trim()).toBe('7 · not checked');
+
+    menu().value = '';
+    menu().dispatchEvent(new Event('change'));
+    expect(chosen).toEqual([null]);
+
+    fixture.componentRef.setInput('selectedSessionId', null);
+    fixture.detectChanges();
+    expect(menu().options).toHaveLength(3);
+  });
+
   it('reports the choice, with null for all sessions', () => {
     for (const value of ['8', '']) {
       menu().value = value;

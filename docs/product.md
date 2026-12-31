@@ -6,7 +6,7 @@ creates, updates and deletes each table gets, for all sessions or a single one.
 ## Goals
 
 - Useful within a minute, with little to install.
-- One app for several servers and databases.
+- One app for several servers and databases, in a browser or as a Windows app.
 - The app does not change when the server, its language or the database changes. The [API contract](api-contract.md) is all they
   share.
 - A developer can see what only their own session does.
@@ -30,7 +30,10 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - Choosing another server, database or session clears the data and starts new baselines.
 - If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
   different one.
-- If the app cannot check that the selected session is still the same one, it keeps the last data, marks it as stale and says why.
+- If the app cannot check that the selected session is still the same one, it keeps the session and the last data, marks the data as
+  stale and says why. That includes the start. It never shows all sessions instead.
+- If the list of databases or sessions is missing, or an entry has no usable ID, the request has failed. It does not say that
+  something is gone.
 
 ### Numbers
 
@@ -64,14 +67,31 @@ All figures are changes since a baseline, never raw counters.
 - Manual, or every 3, 5, 10 or 30 seconds.
 - An automatic refresh is skipped while another one is running. Otherwise a server slower than the interval would never get to
   answer.
+- If only the list of sessions cannot be loaded while all sessions are shown, the old list stays without a message. The numbers are
+  right, and a session is checked before its activity is shown.
 - If a refresh fails, the last data stays, marked as stale. Failed requests are not repeated, because the next refresh does that.
 - Screen readers announce manual refreshes, stale data and errors, but not every automatic refresh.
 
 ### Saved settings
 
-- Everything is saved in the user's browser. Nothing is sent to the server.
+- Everything is saved in the user's browser, or in a file of the user for the Windows app. Nothing is sent to the server.
 - Pins and thresholds belong to one database on one server. They stay when the server's name or address changes.
-- If the browser cannot save, changes still work and the app warns that they will be forgotten.
+- If they cannot be saved, changes still work and the app warns that they will be forgotten.
+
+### The Windows app
+
+It behaves as above, except for this:
+
+- It can also use the databases that its own session is connected to. They are at the top of the list of servers and cannot be
+  removed. If no server was used before and there is such a database, the app opens it at once.
+- It never saves the user name or password of a database.
+- It starts as a narrow window at the side of the screen, and remembers its size and place. When it is narrow, texts are shorter,
+  numbers from 100,000 are rounded, and signs replace the text labels of the thresholds.
+- It can show only the table. Stale data, errors and restarts of the database are still shown, and also whether a filter or a
+  session limits what is there, including Hide Inactive. How many tables are not counted is only shown with everything else.
+- The API always has to be at `/api` below the base URL of a server. The web app can use another path.
+- The title shows how many tables have a critical value, so that the taskbar tells it when another app covers the window.
+- Times are always in 24 hours.
 
 ## Decisions
 
@@ -94,6 +114,11 @@ The numbers would also change before anyone could read them. See [the load to ex
 **Auto-refresh loads the sessions only while one is selected.** They change rarely. But a database can give the number of an ended
 session to a new one, and the app must not show one as the other.
 
+**The Windows app reads databases by the same rules as the server.** It uses the same classes, so the numbers are the same with
+and without a server.
+
+**The Windows app is narrow by default.** It is used next to the app that causes the activity, which needs most of the screen.
+
 **No login.** TableScope is a diagnostic tool for developers and database administrators, for use inside an organisation's own network.
 Leaving out accounts keeps it easy to set up. It only reads statistics: it never changes a database or shows what is in its tables.
 
@@ -109,5 +134,5 @@ Leaving out accounts keeps it easy to set up. It only reads statistics: it never
   and shows no activity until the old numbers are passed. Reset the baseline after a restart. The OpenEdge server sends it.
 - **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See
   [Deploying on PASOE](deploy-pasoe.md#1-count-every-table).
-- **Settings do not move** between browsers or computers.
+- **Settings do not move** between browsers, computers, or the web app and the Windows app.
 - **Only OpenEdge so far.** Other databases need a server of their own. Not all of them count activity per session.

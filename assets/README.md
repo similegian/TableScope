@@ -2,7 +2,8 @@
 
 The original logo and favicon. The Angular app has its own copies in `frontend/angular/src/assets`.
 
-The screenshots in the root README show the app with the [mock server](../docs/mock-server/README.md), in a window of 1280 × 624.
+The screenshots in the root README show the app with the [mock server](../docs/mock-server/README.md), in a window of 1280 × 624. Those of
+the Windows app show similar data in a window of 460 × 640, without its title bar.
 
 | Colour | Hex | Used for |
 |---|---|---|

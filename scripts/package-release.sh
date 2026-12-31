@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Builds release/tablescope-pasoe-<version>.zip, for installing TableScope on PASOE. It has the built app and the source of the
-# backend, in the folders where build.xml expects them. It never contains a WAR, because that would include files that belong
-# to Progress. Run `npm ci` in frontend/angular first.
+# Builds two files in release/, with everything in the folders where the build.xml files expect it:
+# - tablescope-pasoe-<version>.zip, for installing TableScope on PASOE: the built web app and the source of the backend. It never
+#   contains a WAR, because that would include files that belong to Progress.
+# - tablescope-oenetgui-<version>.zip: the source of the Windows app. GitHub has no OpenEdge to compile it.
+# Run `npm ci` in frontend/angular first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,6 +33,26 @@ cat > "release/$name/README.md" <<EOF
 
 To install it, follow [docs/deploy-pasoe.md](docs/deploy-pasoe.md). The app is already built, so go straight to \`proant\` in
 step 3.
+
+The project is at <https://github.com/similegian/TableScope>.
+EOF
+
+(cd release && zip -qrX "$name.zip" "$name")
+rm -r "release/${name:?}"
+echo "Built release/$name.zip"
+
+name="tablescope-oenetgui-$version"
+rm -rf "release/$name" "release/$name.zip"
+mkdir -p "release/$name"
+
+# package.json is only there for the version
+git archive HEAD LICENSE docs/api-contract.md docs/deploy-pasoe.md docs/product.md 'assets/screenshot-gui-*' frontend/oenetgui \
+  ':!frontend/oenetgui/test' backend/oeabl/src/api backend/oeabl/src/data frontend/angular/package.json | tar -x -C "release/$name"
+
+cat > "release/$name/README.md" <<EOF
+# TableScope $version for Windows
+
+To build and start it, follow [frontend/oenetgui/README.md](frontend/oenetgui/README.md).
 
 The project is at <https://github.com/similegian/TableScope>.
 EOF

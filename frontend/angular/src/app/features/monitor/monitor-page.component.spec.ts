@@ -504,6 +504,20 @@ describe('MonitorPageComponent', () => {
       await shown('its number belongs to another one now');
       expect(texts('.metric-cell--reads .metric-value')).toEqual(['100', '—']);
     });
+
+    it('remembers the start of the session when a later list leaves it out', async () => {
+      server.sessions = [{ session_id: 7, username: 'app', started_at: '2026-03-08T07:00:00Z' }];
+      await open();
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+
+      server.sessions = [{ session_id: 7, username: 'app' }];
+      server.sessionStartedAt = '2026-03-08T07:30:00Z';
+      server.tables = [table('customer', 999)];
+      await click(button('Refresh'));
+      await shown('its number belongs to another one now');
+      expect(texts('.metric-cell--reads .metric-value')).toEqual(['100', '—']);
+    });
   });
 
   describe('leaving the page', () => {

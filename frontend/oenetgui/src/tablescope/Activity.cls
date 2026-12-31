@@ -1,0 +1,149 @@
+/* The counters of the tables, and the baselines that they are compared with */
+
+USING Progress.Json.ObjectModel.JsonArray.
+USING Progress.Json.ObjectModel.JsonObject.
+USING tablescope.JsonReader.
+
+BLOCK-LEVEL ON ERROR UNDO, THROW.
+
+CLASS tablescope.Activity:
+
+    {tablescope/ttRow.i &access="PRIVATE" &name="ttRow"}
+
+    DEFINE PRIVATE TEMP-TABLE ttCurrent NO-UNDO
+        FIELD table_name AS CHARACTER CASE-SENSITIVE
+        FIELD counter    AS INT64 EXTENT 4
+        FIELD counted    AS LOGICAL
+        INDEX idx0 IS PRIMARY UNIQUE table_name.
+    DEFINE PRIVATE TEMP-TABLE ttNew         NO-UNDO LIKE ttCurrent.
+    DEFINE PRIVATE TEMP-TABLE ttReset       NO-UNDO LIKE ttCurrent.
+    DEFINE PRIVATE TEMP-TABLE ttLastRefresh NO-UNDO LIKE ttCurrent.
+
+    /* As in the API contract */
+    DEFINE PRIVATE TEMP-TABLE ttReceived NO-UNDO
+        FIELD table_name AS CHARACTER CASE-SENSITIVE INITIAL ?
+        FIELD reads      AS DECIMAL INITIAL ?
+        FIELD creates    AS DECIMAL INITIAL ?
+        FIELD updates    AS DECIMAL INITIAL ?
+        FIELD deletes    AS DECIMAL INITIAL ?
+        FIELD counted    AS LOGICAL INITIAL ?.
+
+    DEFINE PRIVATE VARIABLE cCountingSince AS CHARACTER NO-UNDO INITIAL ?.
+
+    /* When the server read the counters. Blank until the first ones are there */
+    DEFINE PUBLIC PROPERTY LastUpdated AS CHARACTER NO-UNDO GET. PRIVATE SET.
+    /* Set if the database started counting again while its activity was shown, until the next reset */
+    DEFINE PUBLIC PROPERTY RestartedAt AS CHARACTER NO-UNDO GET. PRIVATE SET.
+
+    /* Takes a response with statistics. Throws an error and changes nothing if a value is missing or wrong, because showing it
+       as zero would look like a table without activity */
+    METHOD PUBLIC VOID SetCounters ( INPUT poResponse AS JsonObject ):
+
+        DEFINE VARIABLE cSince     AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cTimestamp AS CHARACTER NO-UNDO.
+
+        cTimestamp = JsonReader:GetText(poResponse, "timestamp").
+        IF cTimestamp EQ ? OR cTimestamp EQ "" THEN
+            UNDO, THROW NEW Progress.Lang.AppError("Invalid timestamp", 0).
+        ParseTables(JsonReader:GetArray(poResponse, "tables")).
+
+        TEMP-TABLE ttLastRefresh:COPY-TEMP-TABLE(TEMP-TABLE ttCurrent:HANDLE).
+
+        /* Compared with counters from before a restart, new activity would look like none */
+        cSince = JsonReader:GetText(poResponse, "counting_since").
+        IF cSince NE ? THEN DO:
+            IF cCountingSince NE ? AND cSince NE cCountingSince THEN DO:
+                EMPTY TEMP-TABLE ttReset.
+                EMPTY TEMP-TABLE ttLastRefresh.
+                THIS-OBJECT:RestartedAt = cSince.
+            END.
+            cCountingSince = cSince.
+        END.
+
+        TEMP-TABLE ttCurrent:COPY-TEMP-TABLE(TEMP-TABLE ttNew:HANDLE).
+        THIS-OBJECT:LastUpdated = cTimestamp.
+
+    END METHOD.
+
+    METHOD PUBLIC VOID ResetBaseline():
+        TEMP-TABLE ttReset:COPY-TEMP-TABLE(TEMP-TABLE ttCurrent:HANDLE).
+        THIS-OBJECT:RestartedAt = "".
+    END METHOD.
+
+    /* For another server, database or session */
+    METHOD PUBLIC VOID Clear():
+        EMPTY TEMP-TABLE ttCurrent.
+        EMPTY TEMP-TABLE ttReset.
+        EMPTY TEMP-TABLE ttLastRefresh.
+        ASSIGN
+            cCountingSince          = ?
+            THIS-OBJECT:LastUpdated = ""
+            THIS-OBJECT:RestartedAt = "".
+    END METHOD.
+
+    /* The activity of every table since the baseline of the window. A counter that went down counts as no activity */
+    METHOD PUBLIC VOID GetRows ( INPUT pcWindow AS CHARACTER, OUTPUT TABLE FOR ttRow ):
+
+        DEFINE VARIABLE iBase     AS INT64   NO-UNDO EXTENT 4.
+        DEFINE VARIABLE i         AS INTEGER NO-UNDO.
+
+        EMPTY TEMP-TABLE ttRow.
+        FOR EACH ttCurrent:
+            iBase = 0.
+            CASE pcWindow:
+                WHEN "since_reset" THEN DO:
+                    FIND ttReset WHERE ttReset.table_name EQ ttCurrent.table_name NO-ERROR.
+                    IF AVAILABLE ttReset THEN iBase = ttReset.counter.
+                END.
+                WHEN "since_last_refresh" THEN DO:
+                    FIND ttLastRefresh WHERE ttLastRefresh.table_name EQ ttCurrent.table_name NO-ERROR.
+                    IF AVAILABLE ttLastRefresh THEN iBase = ttLastRefresh.counter.
+                END.
+            END CASE.
+
+            CREATE ttRow.
+            ASSIGN
+                ttRow.table_name = ttCurrent.table_name
+                ttRow.sort_name  = ttCurrent.table_name
+                ttRow.counted    = ttCurrent.counted.
+            DO i = 1 TO 4:
+                ttRow.metric_value[i] = MAXIMUM(0, ttCurrent.counter[i] - iBase[i]).
+                ttRow.metric_value[5] = ttRow.metric_value[5] + ttRow.metric_value[i].
+            END.
+        END.
+
+    END METHOD.
+
+    /* READ-JSON is much faster than reading value by value. A value that is missing stays unknown */
+    METHOD PRIVATE VOID ParseTables ( INPUT poTables AS JsonArray ):
+
+        IF NOT VALID-OBJECT(poTables) THEN
+            UNDO, THROW NEW Progress.Lang.AppError("Invalid list of tables", 0).
+
+        EMPTY TEMP-TABLE ttNew.
+        EMPTY TEMP-TABLE ttReceived.
+        IF poTables:Length EQ 0 THEN RETURN.
+        IF NOT TEMP-TABLE ttReceived:READ-JSON("JsonArray", poTables, "EMPTY") THEN
+            UNDO, THROW NEW Progress.Lang.AppError("Invalid tables", 0).
+
+        FOR EACH ttReceived:
+            /* An unknown number makes the whole condition unknown, and that counts as invalid too */
+            IF (ttReceived.table_name NE ? AND ttReceived.table_name NE "" AND ttReceived.reads GE 0 AND ttReceived.creates GE 0
+                AND ttReceived.updates GE 0 AND ttReceived.deletes GE 0 AND TRUNCATE(ttReceived.reads, 0) EQ ttReceived.reads
+                AND TRUNCATE(ttReceived.creates, 0) EQ ttReceived.creates AND TRUNCATE(ttReceived.updates, 0) EQ ttReceived.updates
+                AND TRUNCATE(ttReceived.deletes, 0) EQ ttReceived.deletes) EQ TRUE THEN.
+            ELSE
+                UNDO, THROW NEW Progress.Lang.AppError("Invalid counters", 0).
+            CREATE ttNew.
+            ASSIGN
+                ttNew.table_name = ttReceived.table_name
+                ttNew.counter[1] = ttReceived.reads
+                ttNew.counter[2] = ttReceived.creates
+                ttNew.counter[3] = ttReceived.updates
+                ttNew.counter[4] = ttReceived.deletes
+                ttNew.counted    = NOT (ttReceived.counted EQ FALSE).
+        END.
+
+    END METHOD.
+
+END CLASS.

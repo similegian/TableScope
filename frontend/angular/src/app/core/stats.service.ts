@@ -7,7 +7,7 @@ import { ApiService, type TableStatsResponseRow } from './api.service';
 import { DatabaseStoreService } from './database-store.service';
 import { describeRequestFailure } from './request-failure.utility';
 import { ServerStoreService } from './server-store.service';
-import { SessionStoreService, type SessionEntry } from './session-store.service';
+import { SessionStoreService, type SelectedSession } from './session-store.service';
 
 export type ComparisonWindow = 'since_reset' | 'since_last_refresh' | 'since_database_start';
 
@@ -86,8 +86,9 @@ function createDeltaRows(
 }
 
 // Databases give the number of an ended session to a new one. False if either start is unknown
-function isOtherSession(selected: SessionEntry | null, startedAt: string | undefined): boolean {
-  return selected?.started_at !== undefined && startedAt !== undefined && selected.started_at !== startedAt;
+function isOtherSession(selected: SelectedSession | null, startedAt: string | undefined): boolean {
+  const selectedStart = selected?.started_at ?? null;
+  return selectedStart !== null && startedAt !== undefined && selectedStart !== startedAt;
 }
 
 function createEmptySnapshot(): readonly TableSnapshotRow[] {
@@ -139,7 +140,7 @@ export class StatsService {
 
     const activeServer = this.serverStore.activeServer();
     const activeDatabase = this.databaseStore.activeDatabase();
-    const activeSession = this.sessionStore.activeSession();
+    const selectedSession = this.sessionStore.selectedSession();
 
     if (activeServer === null || activeDatabase === null) {
       this.errorMessageState.set('Select a server and database before loading monitor data.');
@@ -154,7 +155,7 @@ export class StatsService {
     try {
       const response = await firstValueFrom(
         this.apiService
-          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, activeSession?.session_id ?? null)
+          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, selectedSession?.session_id ?? null)
           .pipe(takeUntil(this.cancelRequest)),
         { defaultValue: 'cancelled' as const }
       );
@@ -171,7 +172,7 @@ export class StatsService {
         throw new TypeError('Invalid stats timestamp.');
       }
 
-      if (isOtherSession(activeSession, response.session_started_at)) {
+      if (isOtherSession(selectedSession, response.session_started_at)) {
         this.rejectRefresh('The selected session has ended, and its number belongs to another one now.');
         return;
       }

@@ -408,7 +408,7 @@ describe('StartupNavigationService', () => {
       expect(router.url).toBe('/monitor');
     });
 
-    it('handles undefined database in single database auto-selection', async () => {
+    it('does not open a list with a damaged database', async () => {
       globalThis.localStorage.clear();
       globalThis.localStorage.setItem(
         'tablescope.servers',
@@ -440,18 +440,16 @@ describe('StartupNavigationService', () => {
 
       await Promise.resolve();
 
-      // Simulate databases array with undefined element
       httpTestingController.expectOne('http://localhost:3001/api/databases').flush({
-        databases: [undefined as unknown as { db_id: string; label: string }]
+        databases: [null]
       });
 
       await Promise.resolve();
 
-      // When database is undefined, the service should handle it gracefully and not make a sessions call
-      // It should route to databases since there's no valid database
       await navigationPromise;
 
-      expect(router.url).toBe('/databases');
+      expect(router.url).toBe('/servers');
+      expect(startupNavigationService.failure()).toContain('does not understand');
     });
 
     it('routes to databases when no active database in sessionStoreRefreshAndRoute', async () => {
@@ -501,7 +499,11 @@ describe('StartupNavigationService', () => {
       expect(router.url).toBe('/monitor');
     }, 15_000);
 
-    it('handles sessions API failure gracefully', async () => {
+    it.each([
+      { name: 'fails', body: 'error', status: 500 },
+      { name: 'is damaged', body: { sessions: null }, status: 200 },
+      { name: 'has a damaged entry', body: { sessions: [{ session_id: '8' }] }, status: 200 }
+    ])('keeps the saved session, for the monitor to check, when the list $name', async ({ body, status }) => {
       globalThis.localStorage.clear();
       seedPersistedSelection('sports2020');
       await configureTestingModule();
@@ -534,18 +536,36 @@ describe('StartupNavigationService', () => {
       await Promise.resolve();
 
       // Fail the sessions call
-      httpTestingController.expectOne('http://localhost:3001/api/databases/sports2020/sessions').flush('error', {
-        status: 500,
-        statusText: 'Server Error'
+      httpTestingController.expectOne('http://localhost:3001/api/databases/sports2020/sessions').flush(body, {
+        status,
+        statusText: 'Status'
       });
 
       await navigationPromise;
 
-      expect(sessionStore.activeSessionId()).toBeNull();
+      expect(sessionStore.activeSessionId()).toBe(8);
       expect(router.url).toBe('/monitor');
     });
 
-    it('handles non-array databases response', async () => {
+    it('does not take the saved session to another database', async () => {
+      globalThis.localStorage.clear();
+      seedPersistedSelection('missing-db');
+      await configureTestingModule();
+      const http = TestBed.inject(HttpTestingController);
+
+      const navigation = TestBed.inject(StartupNavigationService).restoreSelection();
+      http.expectOne('http://localhost:3001/api/health').flush({ status: 'ok', version: '1', timestamp: '2026-03-08T02:00:00Z' });
+      await Promise.resolve();
+      http.expectOne('http://localhost:3001/api/databases').flush({ databases: [{ db_id: 'sports2020', label: 'Sports 2020' }] });
+      await Promise.resolve();
+      http.expectOne('http://localhost:3001/api/databases/sports2020/sessions').flush('error', { status: 500, statusText: 'Error' });
+      await navigation;
+
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('sports2020');
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBeNull();
+    });
+
+    it('keeps the selection when the list of databases is damaged', async () => {
       globalThis.localStorage.clear();
       seedPersistedSelection('sports2020');
       await configureTestingModule();
@@ -573,11 +593,10 @@ describe('StartupNavigationService', () => {
 
       await Promise.resolve();
 
-      // When databases is null, it should be treated as empty array, so no sessions call
-      // The service should route to servers since there are no databases
       await navigationPromise;
 
-      expect(databaseStore.activeDatabaseId()).toBeNull();
+      expect(databaseStore.activeDatabaseId()).toBe('sports2020');
+      expect(startupNavigationService.failure()).toBe('Could not connect to "Local". The server sent an answer that the app does not understand.');
       expect(router.url).toBe('/servers');
     });
   });
