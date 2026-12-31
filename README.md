@@ -86,8 +86,10 @@ was written by [Claude Code](https://claude.com/claude-code). The ideas, the dec
 [`AGENTS.md`](AGENTS.md) has the rules that the agent follows, and the
 [pull requests](https://github.com/similegian/TableScope/pulls?q=is%3Apr+is%3Amerged) show how changes are made and tested.
 
-[Measuring the load on a database](docs/examples/measuring-load/README.md) follows one change from the question to the fix, with scripts
-to repeat it by hand.
+Two examples show how we work, with scripts to repeat them by hand:
+
+- [Measuring the load on a database](docs/examples/measuring-load/README.md) follows one change from the question to the fix.
+- [Testing by hand](docs/examples/testing-by-hand/README.md) shows what automatic tests cannot.
 
 ## Security
 

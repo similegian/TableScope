@@ -16,6 +16,12 @@ node docs/mock-server/server.js
 
 The server runs on `http://localhost:3001` and can be reached only from the same computer.
 
+To try the app with a slow server, let the activity wait for some seconds. The app gives up after 10:
+
+```bash
+node docs/mock-server/server.js --delay 5
+```
+
 Then start the Angular app in a separate terminal:
 
 ```bash
