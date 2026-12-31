@@ -70,6 +70,14 @@ describe('SessionStoreService', () => {
       expect(store.selectionVersion()).toBe(version + 1);
     });
 
+    it('tells apart sessions that started in the same second', () => {
+      store.setSessions([{ ...first, started_at: '2026-03-08T07:00:00.120Z' }]);
+      store.selectSession(8);
+
+      store.setSessions([{ ...second, started_at: '2026-03-08T07:00:00.870Z' }]);
+      expect(store.activeSessionId()).toBeNull();
+    });
+
     it('also notices after a restart of the app', () => {
       const same = restart();
       same.setSessions([first]);
