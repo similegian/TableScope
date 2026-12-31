@@ -1,12 +1,20 @@
 // TableScope Mock Backend
 // Implements the full API contract from docs/api-contract.md
-// Run with: node server.js
+// Run with: node server.js [--delay <seconds>]
 // Serves on http://localhost:3001
 
 const http = require("http");
 
 const PORT = 3001;
 const API_VERSION = "1";
+
+// How long the activity takes, to try the app with a slow server
+const delayAt = process.argv.indexOf("--delay");
+const DELAY_SECONDS = delayAt === -1 ? 0 : Number(process.argv[delayAt + 1]);
+if (!(DELAY_SECONDS >= 0)) {
+  console.error("--delay needs a number of seconds, for example --delay 5");
+  process.exit(1);
+}
 
 // ---------------------------------------------------------------------------
 // Fixture data
@@ -261,7 +269,7 @@ const router = [
   { pattern: /^\/api\/health$/,                       handler: (res) => handleHealth(res) },
   { pattern: /^\/api\/databases$/,                    handler: (res) => handleDatabases(res) },
   { pattern: /^\/api\/databases\/([^/]+)\/sessions$/, handler: (res, dbId) => handleSessions(res, dbId) },
-  { pattern: /^\/api\/databases\/([^/]+)\/stats$/,    handler: (res, dbId, query) => handleStats(res, dbId, query.get("session_id")) },
+  { pattern: /^\/api\/databases\/([^/]+)\/stats$/,    handler: (res, dbId, query) => setTimeout(() => handleStats(res, dbId, query.get("session_id")), DELAY_SECONDS * 1000) },
 ];
 
 // ---------------------------------------------------------------------------
@@ -298,4 +306,5 @@ server.listen(PORT, "localhost", () => {
   console.log(`  GET /api/databases/{db_id}/stats`);
   console.log(`  GET /api/databases/{db_id}/stats?session_id={n}`);
   console.log(`  GET /api/databases/{db_id}/sessions`);
+  if (DELAY_SECONDS > 0) console.log(`The activity takes ${DELAY_SECONDS} seconds`);
 });
