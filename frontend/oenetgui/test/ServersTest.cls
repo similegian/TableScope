@@ -93,9 +93,30 @@ CLASS ServersTest:
 
     @Test.
     METHOD PUBLIC VOID SkipsDamagedServers():
-        oApp = NEW TestApp("~{'servers':[1,null,~{'id':'x'~},~{'id':'a','name':'A','baseUrl':'http://a','description':''~},~{'id':'a','name':'B','baseUrl':'http://b','description':''~}],'lastServerId':'x'~}").
+        oApp = NEW TestApp("~{'servers':[1,null,~{'id':'u','name':'U','baseUrl':'not a url','description':''~},~{'id':'v','name':'V','baseUrl':'http://v/web?x=1','description':''~},~{'id':'x'~},~{'id':'a','name':'A','baseUrl':'http://a','description':''~},~{'id':'a','name':'B','baseUrl':'http://b','description':''~}],'lastServerId':'x'~}").
         Assert:Equals(1, oApp:Servers:GetList():Length).
         Assert:IsTrue(oApp:Servers:ActiveId EQ ?).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID ChecksWhatAnotherCopyOfTheAppSaved():
+        DEFINE VARIABLE oOther AS Servers   NO-UNDO.
+        DEFINE VARIABLE cId    AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER   NO-UNDO.
+        oApp   = NEW TestApp().
+        oOther = NEW Servers(NEW Settings(oApp:FileName)).
+        cId    = oApp:AddServer("alpha").
+        oApp:Servers:SelectServer(cId).
+        Assert:IsTrue(oOther:AddServer("alpha", "http://b", "") MATCHES "*name*already exists*").
+        Assert:IsTrue(oOther:AddServer("b", "http://alpha:3001", "") MATCHES "*URL*already exists*").
+        /* A server that was removed there does not come back, also if it is used here */
+        oOther:RemoveServer(cId).
+        i = oApp:Servers:SelectionVersion.
+        Assert:IsTrue(oApp:Servers:ChangeServer(cId, "First", "http://alpha:3001", "") MATCHES "*no longer saved*").
+        Assert:IsTrue(oApp:Servers:ActiveId EQ ?).
+        Assert:IsTrue(oApp:Servers:SelectionVersion GT i).
+        oApp:Restart().
+        Assert:Equals(0, oApp:Servers:GetList():Length).
     END METHOD.
 
     @Test.

@@ -59,6 +59,9 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oExport        AS Button           NO-UNDO.
     DEFINE PRIVATE VARIABLE oSlimExport    AS Button           NO-UNDO.
 
+    /* What screen readers were told about the last refresh */
+    DEFINE PRIVATE VARIABLE cAnnounced     AS CHARACTER        NO-UNDO.
+
     /* Keep on top or table only, which are about the whole window */
     DEFINE PUBLIC EVENT WindowOptionChanged SIGNATURE VOID ().
 
@@ -73,6 +76,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oProblem        = NEW MessageBar(oTheme)
             oRestarted      = NEW MessageBar(oTheme)
             oNotCounted     = NEW MessageBar(oTheme)
+            oNotCounted:Quiet = TRUE
             oStatus         = oTheme:CreateLabel("", "muted")
             oStatus:Dock    = DockStyle:Top
             oStatus:Padding = NEW Padding(10, 5, 0, 5)
@@ -250,7 +254,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         /* The controls that would show it are hidden */
         oSlimText:Text = DescribeDatabase()
             + (IF oApp:Selection:SessionId EQ ? THEN "" ELSE SUBSTITUTE(", session &1", oApp:Selection:SessionId))
-            + (IF oView:SearchTerm EQ "" THEN "" ELSE ", filtered")
+            + (IF oView:SearchTerm EQ "" AND NOT oApp:Preferences:HideInactive THEN "" ELSE ", filtered")
             + "   " + (IF oMonitor:HasData THEN cTime ELSE IF oMonitor:Loading THEN "Loading..." ELSE "")
             + (IF oMonitor:SecondsUntilRefresh EQ ? THEN "" ELSE SUBSTITUTE("   next in &1s", oMonitor:SecondsUntilRefresh)).
 
@@ -275,11 +279,24 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             FillGrid().
             UpdateFooter().
         END.
+        AnnounceRefresh(cTime).
 
         FINALLY:
             lUpdating = FALSE.
         END FINALLY.
 
+    END METHOD.
+
+    /* Only while auto-refresh is off. The messages announce themselves */
+    METHOD PRIVATE VOID AnnounceRefresh ( INPUT pcTime AS CHARACTER ):
+        DEFINE VARIABLE cText AS CHARACTER NO-UNDO.
+        IF oApp:Preferences:RefreshInterval EQ 0 THEN
+            cText = (IF oApp:Monitor:Loading THEN "Loading table activity"
+                     ELSE IF oApp:Monitor:HasData AND NOT oApp:Monitor:Stale THEN "Last updated " + pcTime
+                     ELSE "").
+        IF cText EQ cAnnounced THEN RETURN.
+        cAnnounced = cText.
+        IF cText NE "" THEN Announcer:Announce(THIS-OBJECT, cText, FALSE).
     END METHOD.
 
     METHOD PRIVATE CHARACTER DescribeDatabase():
@@ -311,6 +328,11 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
                 cIds   = cIds + "," + STRING(JsonReader:GetCount(oList:GetJsonObject(i), "session_id"))
                 cTexts = cTexts + CHR(1) + Formatter:FormatSession(oList:GetJsonObject(i)).
         END.
+        /* After a failed start. Without it, the list would show all sessions as chosen, and nobody could choose them */
+        IF oApp:Selection:SessionId NE ? AND NOT VALID-OBJECT(oApp:Selection:GetSession()) THEN
+            ASSIGN
+                cIds   = cIds + "," + STRING(oApp:Selection:SessionId)
+                cTexts = cTexts + CHR(1) + SUBSTITUTE("&1 - not checked", oApp:Selection:SessionId).
         IF cTexts NE cSessionTexts OR cSessionTexts EQ ? THEN DO:
             ASSIGN
                 cSessionIds   = cIds
@@ -398,7 +420,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         END.
         /* A selected row hides the colours of its severity */
         IF NOT oGrid:Focused THEN oGrid:ClearSelection().
-        oGrid:ResumeLayout().
+
+        FINALLY:
+            oGrid:ResumeLayout().
+        END FINALLY.
 
     END METHOD.
 

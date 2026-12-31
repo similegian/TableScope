@@ -145,8 +145,9 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
         IF poReply:Asked:Attempt NE iAttempt THEN RETURN.
 
         IF poReply:Asked:Kind EQ "sessions" THEN DO:
-            /* The monitor works without them */
-            oSelection:SetSessions(JsonReader:GetArray(poReply:Body, "sessions")).
+            /* The monitor works without them. It keeps the chosen session, and checks it before it shows its activity */
+            IF poReply:Succeeded THEN
+                oSelection:SetSessions(JsonReader:GetArray(poReply:Body, "sessions")).
             THIS-OBJECT:ConnectingTo = "".
             SetScreen("monitor").
         END.

@@ -98,18 +98,42 @@ CLASS MonitorTest:
         Assert:Equals("", oApp:Monitor:ErrorMessage).
     END METHOD.
 
+    /* It does not say that the session has ended */
+    @Test.
+    METHOD PUBLIC VOID KeepsTheSessionIfTheListIsDamaged():
+        DEFINE VARIABLE c AS CHARACTER NO-UNDO EXTENT 5 INITIAL ["null", "[null]", "[~{'session_id':0~}]", "[~{'session_id':'7'~}]", "[~{'session_id':8~},~{~}]"].
+        DEFINE VARIABLE i AS INTEGER   NO-UNDO.
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:AnswerSessions().
+        oApp:Monitor:ChooseSession(7).
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:100:0:0:0").
+        DO i = 1 TO EXTENT(c):
+            oApp:Load("a:100:0:0:0").
+            oApp:Monitor:Refresh().
+            oApp:Server:Answer("sessions", "~{'sessions':" + c[i] + "~}").
+            Assert:Equals(INT64(7), oApp:Selection:SessionId).
+            Assert:Equals("a 100/0/0/0/100", oApp:GetShown()).
+            Assert:IsTrue(oApp:Monitor:Stale).
+        END.
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID RefusesDamagedAnswers():
         oApp = NEW TestApp().
         oApp:OpenMonitor().
         oApp:AnswerSessions().
 
-        DEFINE VARIABLE c AS CHARACTER NO-UNDO EXTENT 10 INITIAL [
+        DEFINE VARIABLE c AS CHARACTER NO-UNDO EXTENT 13 INITIAL [
             "~{~}", "~{'timestamp':'T'~}", "~{'tables':[]~}", "~{'timestamp':'','tables':[]~}", "~{'timestamp':null,'tables':[]~}",
             "~{'timestamp':'T','tables':[~{'table_name':'a','reads':1,'creates':0,'updates':0~}]~}",
             "~{'timestamp':'T','tables':[~{'table_name':'a','reads':-1,'creates':0,'updates':0,'deletes':0~}]~}",
             "~{'timestamp':'T','tables':[~{'table_name':'a','reads':1.5,'creates':0,'updates':0,'deletes':0~}]~}",
             "~{'timestamp':'T','tables':[~{'table_name':'','reads':1,'creates':0,'updates':0,'deletes':0~}]~}",
+            "~{'timestamp':'T','tables':[~{'reads':1,'creates':0,'updates':0,'deletes':0~}]~}",
+            "~{'timestamp':'T','tables':[~{'table_name':null,'reads':1,'creates':0,'updates':0,'deletes':0~}]~}",
+            "~{'timestamp':'T','tables':[~{'table_name':'a','reads':9223372036854775808,'creates':0,'updates':0,'deletes':0~}]~}",
             "~{'timestamp':'T','tables':[null]~}"].
         DEFINE VARIABLE i AS INTEGER NO-UNDO.
         oApp:AnswerStats("a:1:0:0:0").

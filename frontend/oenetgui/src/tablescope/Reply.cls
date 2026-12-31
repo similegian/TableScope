@@ -1,6 +1,8 @@
 /* The answer to a request, or why there is none */
 
+USING Progress.Json.ObjectModel.JsonArray.
 USING Progress.Json.ObjectModel.JsonObject.
+USING tablescope.JsonReader.
 USING tablescope.Request.
 
 BLOCK-LEVEL ON ERROR UNDO, THROW.
@@ -19,11 +21,15 @@ CLASS tablescope.Reply:
             RETURN THIS-OBJECT:Outcome EQ "ok".
         END GET.
 
+    /* Without a complete list, an answer does not say what is gone, so it is invalid */
     CONSTRUCTOR PUBLIC Reply ( INPUT poAsked AS Request, INPUT poBody AS JsonObject ):
-        ASSIGN
-            THIS-OBJECT:Asked   = poAsked
-            THIS-OBJECT:Outcome = "ok"
-            THIS-OBJECT:Body    = poBody.
+        THIS-OBJECT:Asked = poAsked.
+        IF LOOKUP(poAsked:Kind, "databases,sessions") GT 0 AND NOT IsComplete(JsonReader:GetArray(poBody, poAsked:Kind)) THEN
+            THIS-OBJECT:Outcome = "invalid".
+        ELSE
+            ASSIGN
+                THIS-OBJECT:Outcome = "ok"
+                THIS-OBJECT:Body    = poBody.
     END CONSTRUCTOR.
 
     CONSTRUCTOR PUBLIC Reply ( INPUT poAsked AS Request, INPUT pcOutcome AS CHARACTER, INPUT piHttpStatus AS INTEGER ):
@@ -32,6 +38,21 @@ CLASS tablescope.Reply:
             THIS-OBJECT:Outcome    = pcOutcome
             THIS-OBJECT:HttpStatus = piHttpStatus.
     END CONSTRUCTOR.
+
+    /* Whether every entry has the ID that the app needs */
+    METHOD PRIVATE LOGICAL IsComplete ( INPUT poList AS JsonArray ):
+        DEFINE VARIABLE oEntry AS JsonObject NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER    NO-UNDO.
+        IF NOT VALID-OBJECT(poList) THEN RETURN FALSE.
+        DO i = 1 TO poList:Length:
+            oEntry = JsonReader:GetObject(poList, i).
+            /* An unknown ID makes the condition unknown, and that counts as unusable too */
+            IF (IF THIS-OBJECT:Asked:Kind EQ "databases" THEN JsonReader:GetText(oEntry, "db_id") GT ""
+                ELSE JsonReader:GetCount(oEntry, "session_id") GT 0) EQ TRUE THEN NEXT.
+            RETURN FALSE.
+        END.
+        RETURN TRUE.
+    END METHOD.
 
     /* Says what went wrong, because each cause needs something else to be done */
     METHOD PUBLIC CHARACTER DescribeFailure():

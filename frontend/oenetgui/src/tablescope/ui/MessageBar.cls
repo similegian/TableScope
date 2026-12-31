@@ -1,7 +1,7 @@
 /* A message above a screen, with up to two buttons. Hidden while there is nothing to say */
 
 USING System.Windows.Forms.*.
-USING tablescope.ui.Theme.
+USING tablescope.ui.*.
 
 BLOCK-LEVEL ON ERROR UNDO, THROW.
 
@@ -16,6 +16,9 @@ CLASS tablescope.ui.MessageBar INHERITS Progress.Windows.UserControl:
 
     /* What was shown last, because the monitor updates its messages every second */
     DEFINE PRIVATE VARIABLE cShown  AS CHARACTER       NO-UNDO.
+
+    /* Not announced to screen readers */
+    DEFINE PUBLIC PROPERTY Quiet AS LOGICAL NO-UNDO GET. SET.
 
     DEFINE PUBLIC EVENT FirstChosen  SIGNATURE VOID ().
     DEFINE PUBLIC EVENT SecondChosen SIGNATURE VOID ().
@@ -72,6 +75,8 @@ CLASS tablescope.ui.MessageBar INHERITS Progress.Windows.UserControl:
             FitHeight().
         END.
         THIS-OBJECT:Visible = pcMessage NE "".
+        IF pcMessage NE "" AND NOT THIS-OBJECT:Quiet THEN
+            Announcer:Announce(THIS-OBJECT, pcMessage, pcStyle NE "surface").
 
     END METHOD.
 

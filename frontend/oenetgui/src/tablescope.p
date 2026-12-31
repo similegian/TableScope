@@ -2,12 +2,14 @@
 
 USING tablescope.App.
 USING tablescope.Settings.
+USING tablescope.ui.Announcer.
 USING tablescope.ui.MainForm.
 
 BLOCK-LEVEL ON ERROR UNDO, THROW.
 
 DEFINE VARIABLE oForm AS MainForm NO-UNDO.
 
+Announcer:TurnOn().
 oForm = NEW MainForm(NEW App(Settings:GetDefaultFile(), ?)).
 WAIT-FOR System.Windows.Forms.Application:Run(oForm).
 QUIT.

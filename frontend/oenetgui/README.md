@@ -25,8 +25,10 @@ You need Windows and OpenEdge 12.8 with the compiler. In this folder, run:
 The result is the folder `build\TableScope`. Copy it to where you want it, and start `TableScope.bat` in it. To run it on another
 computer, that one needs OpenEdge 12.8 too.
 
-In the app, add a server as set up in [Deploying on PASOE](../../docs/deploy-pasoe.md), or connect a database directly. There are
-two ways to connect one:
+In the app, add a server as set up in [Deploying on PASOE](../../docs/deploy-pasoe.md). The app adds `/api` to its base URL, and
+unlike in the web app this cannot be changed.
+
+You can also connect a database directly. There are two ways:
 
 - With **Connect database** in the app. This opens the dialog of the OpenEdge tools. If your installation does not have it, the
   button is not there.
@@ -50,8 +52,8 @@ counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table).
 
 ## Settings
 
-They are in `%APPDATA%\TableScope\settings.json`, for all copies of the app that a user has. The app never saves a user name or
-password of a database.
+They are in `%APPDATA%\TableScope\settings.json`, for all copies of the app that a user has. Each copy saves only what was changed
+in it, and shows changes of the others after its next start at the latest. The app never saves a user name or password of a database.
 
 ## Change the colours
 
@@ -104,8 +106,9 @@ so both ways give the same numbers.
 
 ## Tests
 
-Run `%DLC%\bin\proant test`. It creates a small database, and presses the buttons of the real windows. GitHub cannot run the
-tests, because its machines have no OpenEdge. Run them before opening a pull request, and try changes in the real app too.
+The tests are only in the repository, not in the release. Run `%DLC%\bin\proant test`. It creates a small database, and presses the
+buttons of the real windows. GitHub cannot run the tests, because its machines have no OpenEdge. Run them before opening a pull
+request, and try changes in the real app too.
 
 ## Good to know
 
@@ -113,6 +116,8 @@ tests, because its machines have no OpenEdge. Run them before opening a pull req
   the schema of a connected database for one of a class.
 - **Dialogs of .NET:** `ShowDialog` has to be in a `WAIT-FOR` statement, with only variables as its parameters.
 - **Errors in event handlers** have to be caught there. Otherwise they close the app.
+- **Screen readers:** a label that changes is not announced. `ui/Announcer.cls` does that. .NET only allows it after `TurnOn` has run,
+  before the first window.
 - **Order of docked controls:** .NET changes it when a control is shown for the first time. `Theme:KeepOrder` puts it right.
 - **`-ct 1`:** the app adds this to connections that are made with the dialog. Without it, a wrong port blocks the app for more than
   a minute. As a startup parameter it has no effect.

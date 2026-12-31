@@ -27,6 +27,15 @@ CLASS tablescope.ui.Theme:
     DEFINE PUBLIC PROPERTY SmallFixedFont  AS Font NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY SmallStrongFont AS Font NO-UNDO GET. PRIVATE SET.
 
+    /* Every theme needs all of these */
+    DEFINE PUBLIC STATIC PROPERTY ColorNames AS CHARACTER NO-UNDO
+        INITIAL "background,surface,text,muted,border,accent,primary,primary-text,secondary,secondary-text,input,~
+warning,warning-text,danger,danger-text,bar,disabled,selected,row-pinned,row-warning,~
+row-critical,cell-warning,cell-critical,cell-warning-text,cell-critical-text,large-updates,~
+stripe-reads,stripe-creates,stripe-updates,stripe-deletes,reads,creates,updates,deletes,total,~
+header,header-brand,header-text"
+        GET. PRIVATE SET.
+
     CONSTRUCTOR PUBLIC Theme ( INPUT poPreferences AS Preferences ):
         ASSIGN
             oPreferences            = poPreferences
@@ -87,20 +96,39 @@ CLASS tablescope.ui.Theme:
     /* Checks everything now, so that a mistake in the file does not show up later. Says which file it is in */
     METHOD PUBLIC STATIC JsonObject ReadTheme ( INPUT pcFile AS CHARACTER ):
 
-        DEFINE VARIABLE oTheme AS JsonObject NO-UNDO.
-        DEFINE VARIABLE cNames AS CHARACTER  NO-UNDO EXTENT.
-        DEFINE VARIABLE cWhere AS CHARACTER  NO-UNDO.
-        DEFINE VARIABLE i      AS INTEGER    NO-UNDO.
+        DEFINE VARIABLE oTheme    AS JsonObject NO-UNDO.
+        DEFINE VARIABLE cNames    AS CHARACTER  NO-UNDO EXTENT.
+        DEFINE VARIABLE cWhere    AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE oColors   AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oSigns    AS JsonObject NO-UNDO.
+        DEFINE VARIABLE cWarning  AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE cCritical AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE i         AS INTEGER    NO-UNDO.
 
         oTheme = CAST(NEW ObjectModelParser():ParseFile(pcFile), JsonObject).
         IF JsonReader:GetText(oTheme, "name") EQ ? OR JsonReader:GetFlag(oTheme, "dark") EQ ?
             OR NOT VALID-OBJECT(JsonReader:GetObject(oTheme, "signs")) OR NOT VALID-OBJECT(JsonReader:GetObject(oTheme, "colors")) THEN
             UNDO, THROW NEW Progress.Lang.AppError("It needs a name, dark, signs and colors.", 0).
-        cNames = oTheme:GetJsonObject("colors"):GetNames().
+        ASSIGN
+            oColors = oTheme:GetJsonObject("colors")
+            oSigns  = oTheme:GetJsonObject("signs")
+            cNames  = oColors:GetNames().
         DO i = 1 TO EXTENT(cNames):
             cWhere = SUBSTITUTE("&1: ", cNames[i]).
-            ColorTranslator:FromHtml(oTheme:GetJsonObject("colors"):GetCharacter(cNames[i])).
+            ColorTranslator:FromHtml(oColors:GetCharacter(cNames[i])).
         END.
+        cWhere = "".
+        DO i = 1 TO NUM-ENTRIES(ColorNames):
+            IF JsonReader:GetText(oColors, ENTRY(i, ColorNames)) EQ ? OR JsonReader:GetText(oColors, ENTRY(i, ColorNames)) EQ "" THEN
+                UNDO, THROW NEW Progress.Lang.AppError(SUBSTITUTE("The colour &1 is missing.", ENTRY(i, ColorNames)), 0).
+        END.
+        ASSIGN
+            cWarning  = JsonReader:GetText(oSigns, "warning")
+            cCritical = JsonReader:GetText(oSigns, "critical").
+        /* Not everybody can tell the colours apart. Unknown makes the condition unknown, which is refused too */
+        IF (cWarning GT "" AND cCritical GT "" AND cWarning NE cCritical) EQ TRUE THEN.
+        ELSE
+            UNDO, THROW NEW Progress.Lang.AppError("It needs two different signs, for warning and critical.", 0).
         RETURN oTheme.
 
         CATCH oError AS Progress.Lang.Error:

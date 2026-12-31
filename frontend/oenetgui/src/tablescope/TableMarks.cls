@@ -45,12 +45,15 @@ CLASS tablescope.TableMarks:
     METHOD PUBLIC VOID TogglePin ( INPUT pcTable AS CHARACTER ):
 
         DEFINE VARIABLE oPins AS JsonArray NO-UNDO.
+        DEFINE VARIABLE lPin  AS LOGICAL   NO-UNDO.
 
-        IF NOT LoadMarks() THEN RETURN.
+        /* What the user sees decides, not what another copy of the app did since */
+        lPin = NOT IsPinned(pcTable).
+        IF NOT ReloadMarks() THEN RETURN.
         FIND ttPin WHERE ttPin.table_name EQ pcTable NO-ERROR.
-        IF AVAILABLE ttPin THEN
+        IF AVAILABLE ttPin AND NOT lPin THEN
             DELETE ttPin.
-        ELSE DO:
+        ELSE IF NOT AVAILABLE ttPin AND lPin THEN DO:
             CREATE ttPin.
             ttPin.table_name = pcTable.
         END.
@@ -84,7 +87,7 @@ CLASS tablescope.TableMarks:
 
     /* Replaces a rule with the same metric and severity */
     METHOD PUBLIC VOID SaveRule ( INPUT pcMetric AS CHARACTER, INPUT pcSeverity AS CHARACTER, INPUT piLimit AS INT64 ):
-        IF NOT LoadMarks() THEN RETURN.
+        IF NOT ReloadMarks() THEN RETURN.
         FIND ttRule WHERE ttRule.metric EQ pcMetric AND ttRule.severity EQ pcSeverity NO-ERROR.
         IF NOT AVAILABLE ttRule THEN CREATE ttRule.
         ASSIGN
@@ -95,7 +98,7 @@ CLASS tablescope.TableMarks:
     END METHOD.
 
     METHOD PUBLIC VOID RemoveRule ( INPUT pcMetric AS CHARACTER, INPUT pcSeverity AS CHARACTER ):
-        IF NOT LoadMarks() THEN RETURN.
+        IF NOT ReloadMarks() THEN RETURN.
         FIND ttRule WHERE ttRule.metric EQ pcMetric AND ttRule.severity EQ pcSeverity NO-ERROR.
         IF NOT AVAILABLE ttRule THEN RETURN.
         DELETE ttRule.
@@ -130,6 +133,13 @@ CLASS tablescope.TableMarks:
         IF cDigits EQ "" OR TRIM(cDigits, "0123456789") NE "" THEN RETURN ?.
         iLimit = INT64(cDigits) NO-ERROR.
         RETURN (IF ERROR-STATUS:ERROR OR iLimit LE 0 THEN ? ELSE iLimit).
+    END METHOD.
+
+    /* Before every change, because the whole list is saved and another copy of the app may have changed it */
+    METHOD PRIVATE LOGICAL ReloadMarks():
+        oSettings:ReloadFile().
+        cLoaded = ?.
+        RETURN LoadMarks().
     END METHOD.
 
     /* Returns false if no database is chosen */

@@ -29,52 +29,80 @@ CLASS tablescope.Servers:
     DEFINE PUBLIC PROPERTY SelectionVersion AS INTEGER NO-UNDO GET. PRIVATE SET.
 
     CONSTRUCTOR PUBLIC Servers ( INPUT poSettings AS Settings ):
+        DEFINE VARIABLE cId AS CHARACTER NO-UNDO.
+        oSettings = poSettings.
+        LoadList().
+        cId = JsonReader:GetText(oSettings:GetValues(), "lastServerId").
+        IF IsSaved(cId) THEN THIS-OBJECT:ActiveId = cId.
+    END CONSTRUCTOR.
+
+    /* Skips damaged entries, but they stay in the file */
+    METHOD PRIVATE VOID LoadList():
 
         DEFINE VARIABLE oList  AS JsonArray  NO-UNDO.
         DEFINE VARIABLE oEntry AS JsonObject NO-UNDO.
         DEFINE VARIABLE cId    AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE cUrl   AS CHARACTER  NO-UNDO CASE-SENSITIVE.
         DEFINE VARIABLE i      AS INTEGER    NO-UNDO.
 
-        oSettings = poSettings.
-        oList     = JsonReader:GetArray(oSettings:GetValues(), "servers").
-        IF VALID-OBJECT(oList) THEN
-            DO i = 1 TO oList:Length:
-                ASSIGN
-                    oEntry = JsonReader:GetObject(oList, i)
-                    cId    = JsonReader:GetText(oEntry, "id").
-                IF cId EQ ? OR JsonReader:GetText(oEntry, "name") EQ ? OR JsonReader:GetText(oEntry, "baseUrl") EQ ?
-                    OR JsonReader:GetText(oEntry, "description") EQ ? OR CAN-FIND(ttServer WHERE ttServer.id EQ cId) THEN NEXT.
-                CREATE ttServer.
-                ASSIGN
-                    ttServer.position    = i
-                    ttServer.id          = cId
-                    ttServer.server_name = oEntry:GetCharacter("name")
-                    ttServer.base_url    = oEntry:GetCharacter("baseUrl")
-                    ttServer.description = oEntry:GetCharacter("description").
-            END.
+        EMPTY TEMP-TABLE ttServer.
+        oList = JsonReader:GetArray(oSettings:GetValues(), "servers").
+        IF NOT VALID-OBJECT(oList) THEN RETURN.
+        DO i = 1 TO oList:Length:
+            ASSIGN
+                oEntry = JsonReader:GetObject(oList, i)
+                cId    = JsonReader:GetText(oEntry, "id")
+                cUrl   = NormalizeUrl(JsonReader:GetText(oEntry, "baseUrl")).
+            IF cId EQ ? OR JsonReader:GetText(oEntry, "name") EQ ? OR cUrl EQ ? OR HasQuery(cUrl)
+                OR JsonReader:GetText(oEntry, "description") EQ ? OR CAN-FIND(ttServer WHERE ttServer.id EQ cId) THEN NEXT.
+            CREATE ttServer.
+            ASSIGN
+                ttServer.position    = i
+                ttServer.id          = cId
+                ttServer.server_name = oEntry:GetCharacter("name")
+                ttServer.base_url    = cUrl
+                ttServer.description = oEntry:GetCharacter("description").
+        END.
 
-        cId = JsonReader:GetText(oSettings:GetValues(), "lastServerId").
-        IF IsSaved(cId) THEN THIS-OBJECT:ActiveId = cId.
+    END METHOD.
 
-    END CONSTRUCTOR.
+    /* Before a server is added or changed, because another copy of the app may have changed the list */
+    METHOD PRIVATE VOID ReloadList():
+
+        DEFINE VARIABLE cPreviousUrl AS CHARACTER CASE-SENSITIVE NO-UNDO.
+
+        cPreviousUrl = GetBaseUrl(THIS-OBJECT:ActiveId).
+        oSettings:ReloadFile().
+        LoadList().
+        IF THIS-OBJECT:ActiveId EQ ? THEN RETURN.
+        IF NOT IsSaved(THIS-OBJECT:ActiveId) THEN
+            /* Not saved, because the file has what the other copy uses now */
+            ASSIGN
+                THIS-OBJECT:ActiveId         = ?
+                THIS-OBJECT:SelectionVersion = THIS-OBJECT:SelectionVersion + 1.
+        ELSE IF GetBaseUrl(THIS-OBJECT:ActiveId) NE cPreviousUrl THEN
+            THIS-OBJECT:SelectionVersion = THIS-OBJECT:SelectionVersion + 1.
+
+    END METHOD.
 
     /* The saved ones, without the databases of this session */
     METHOD PUBLIC JsonArray GetList():
-
-        DEFINE VARIABLE oList  AS JsonArray  NO-UNDO.
-        DEFINE VARIABLE oEntry AS JsonObject NO-UNDO.
-
+        DEFINE VARIABLE oList AS JsonArray NO-UNDO.
         oList = NEW JsonArray().
         FOR EACH ttServer BY ttServer.position:
-            oEntry = NEW JsonObject().
-            oEntry:Add("id",          ttServer.id).
-            oEntry:Add("name",        ttServer.server_name).
-            oEntry:Add("baseUrl",     ttServer.base_url).
-            oEntry:Add("description", ttServer.description).
-            oList:Add(oEntry).
+            oList:Add(BuildEntry(BUFFER ttServer)).
         END.
         RETURN oList.
+    END METHOD.
 
+    METHOD PRIVATE JsonObject BuildEntry ( BUFFER pbServer FOR ttServer ):
+        DEFINE VARIABLE oEntry AS JsonObject NO-UNDO.
+        oEntry = NEW JsonObject().
+        oEntry:Add("id",          pbServer.id).
+        oEntry:Add("name",        pbServer.server_name).
+        oEntry:Add("baseUrl",     pbServer.base_url).
+        oEntry:Add("description", pbServer.description).
+        RETURN oEntry.
     END METHOD.
 
     METHOD PUBLIC LOGICAL IsSaved ( INPUT pcId AS CHARACTER ):
@@ -102,6 +130,7 @@ CLASS tablescope.Servers:
         ( INPUT pcName        AS CHARACTER,
           INPUT pcBaseUrl     AS CHARACTER,
           INPUT pcDescription AS CHARACTER ):
+        ReloadList().
         RETURN SaveServer(GUID, pcName, pcBaseUrl, pcDescription).
     END METHOD.
 
@@ -115,6 +144,7 @@ CLASS tablescope.Servers:
         DEFINE VARIABLE cPreviousUrl AS CHARACTER CASE-SENSITIVE NO-UNDO.
         DEFINE VARIABLE cProblem     AS CHARACTER NO-UNDO.
 
+        ReloadList().
         cPreviousUrl = GetBaseUrl(pcId).
         IF cPreviousUrl EQ ? THEN
             RETURN "This server is no longer saved.".
@@ -131,8 +161,14 @@ CLASS tablescope.Servers:
         FIND ttServer WHERE ttServer.id EQ pcId NO-ERROR.
         IF NOT AVAILABLE ttServer THEN RETURN.
         DELETE ttServer.
-        oSettings:SetJson("servers", GetList()).
-        IF pcId EQ THIS-OBJECT:ActiveId THEN SetActive(?).
+        oSettings:SetEntry("servers", pcId, ?).
+        IF pcId NE THIS-OBJECT:ActiveId THEN RETURN.
+        ASSIGN
+            THIS-OBJECT:ActiveId         = ?
+            THIS-OBJECT:SelectionVersion = THIS-OBJECT:SelectionVersion + 1.
+        /* Another copy of the app may use another server now */
+        IF JsonReader:GetText(oSettings:GetValues(), "lastServerId") EQ pcId THEN
+            oSettings:SetSelection(?, ?, ?).
     END METHOD.
 
     /* Returns false if the server is no longer saved */
@@ -147,7 +183,8 @@ CLASS tablescope.Servers:
         ASSIGN
             THIS-OBJECT:ActiveId         = pcId
             THIS-OBJECT:SelectionVersion = THIS-OBJECT:SelectionVersion + 1.
-        oSettings:SetText("lastServerId", pcId).
+        /* The last database and session belong to the previous server */
+        oSettings:SetSelection(pcId, ?, ?).
     END METHOD.
 
     METHOD PRIVATE CHARACTER SaveServer
@@ -167,7 +204,7 @@ CLASS tablescope.Servers:
         IF cUrl EQ ? THEN
             RETURN "The base URL must be a valid HTTP or HTTPS address".
         /* The address of each request is added to the end */
-        IF INDEX(cUrl, "?") GT 0 OR INDEX(cUrl, "#") GT 0 THEN
+        IF HasQuery(cUrl) THEN
             RETURN 'The base URL must end before any "?" or "#"'.
         IF cName EQ LocalName OR CAN-FIND(FIRST ttServer WHERE ttServer.server_name EQ cName AND ttServer.id NE pcId) THEN
             RETURN SUBSTITUTE('A server with name "&1" already exists', cName).
@@ -187,9 +224,13 @@ CLASS tablescope.Servers:
             ttServer.server_name = cName
             ttServer.base_url    = cUrl
             ttServer.description = pcDescription.
-        oSettings:SetJson("servers", GetList()).
+        oSettings:SetEntry("servers", pcId, BuildEntry(BUFFER ttServer)).
         RETURN "".
 
+    END METHOD.
+
+    METHOD PRIVATE LOGICAL HasQuery ( INPUT pcUrl AS CHARACTER ):
+        RETURN INDEX(pcUrl, "?") GT 0 OR INDEX(pcUrl, "#") GT 0.
     END METHOD.
 
     /* Returns the address without a slash at the end, or ? if it is not an HTTP or HTTPS one. A user name in it is dropped.
@@ -198,6 +239,7 @@ CLASS tablescope.Servers:
 
         DEFINE VARIABLE oUri AS System.Uri NO-UNDO.
 
+        IF pcUrl EQ ? THEN RETURN ?.
         oUri = NEW System.Uri(TRIM(pcUrl)).
         IF LOOKUP(oUri:Scheme, "http,https") EQ 0 OR oUri:Host EQ "" THEN
             RETURN ?.

@@ -20,11 +20,15 @@ CLASS FormatterTest:
 
     @Test.
     METHOD PUBLIC VOID FormatsTimes():
-        DEFINE VARIABLE cLocal AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cLocal  AS CHARACTER             NO-UNDO.
+        DEFINE VARIABLE oMoment AS System.DateTimeOffset NO-UNDO.
+        /* Some time zones differ by half an hour */
+        oMoment = NEW System.DateTimeOffset(2024, 3, 1, 14, 22, 5, System.TimeSpan:Zero).
+        oMoment = oMoment:ToLocalTime().
         cLocal = Formatter:FormatTimestamp("2024-03-01T14:22:05.123Z").
         /* 24 hours, whatever the regional settings are */
-        Assert:IsTrue(cLocal MATCHES "*2024 ..:22:05").
-        Assert:Equals(ENTRY(2, cLocal, " "), Formatter:FormatTime("2024-03-01T14:22:05.123Z")).
+        Assert:IsTrue(cLocal MATCHES "*2024 ..:..:05").
+        Assert:Equals(oMoment:ToString("HH:mm:ss"), Formatter:FormatTime("2024-03-01T14:22:05.123Z")).
         Assert:Equals("table 1", Formatter:FormatTimestamp("table 1")).
         Assert:Equals("2024-99-01T14:22:05Z", Formatter:FormatTimestamp("2024-99-01T14:22:05Z")).
     END METHOD.

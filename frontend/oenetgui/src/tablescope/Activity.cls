@@ -127,9 +127,9 @@ CLASS tablescope.Activity:
             UNDO, THROW NEW Progress.Lang.AppError("Invalid tables", 0).
 
         FOR EACH ttReceived:
-            /* An unknown value makes the whole condition unknown, and that counts as invalid too */
-            IF (ttReceived.table_name NE "" AND ttReceived.reads GE 0 AND ttReceived.creates GE 0 AND ttReceived.updates GE 0
-                AND ttReceived.deletes GE 0 AND TRUNCATE(ttReceived.reads, 0) EQ ttReceived.reads
+            /* An unknown number makes the whole condition unknown, and that counts as invalid too */
+            IF (ttReceived.table_name NE ? AND ttReceived.table_name NE "" AND ttReceived.reads GE 0 AND ttReceived.creates GE 0
+                AND ttReceived.updates GE 0 AND ttReceived.deletes GE 0 AND TRUNCATE(ttReceived.reads, 0) EQ ttReceived.reads
                 AND TRUNCATE(ttReceived.creates, 0) EQ ttReceived.creates AND TRUNCATE(ttReceived.updates, 0) EQ ttReceived.updates
                 AND TRUNCATE(ttReceived.deletes, 0) EQ ttReceived.deletes) EQ TRUE THEN.
             ELSE

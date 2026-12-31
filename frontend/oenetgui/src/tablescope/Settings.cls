@@ -47,12 +47,19 @@ CLASS tablescope.Settings:
             THIS-OBJECT:ShowSaveWarning = FALSE.
     END METHOD.
 
-    /* ? removes the value */
-    METHOD PUBLIC VOID SetText ( INPUT pcName AS CHARACTER, INPUT pcValue AS CHARACTER ):
+    /* What to return to after a start. Always all of it, so that it never mixes what two copies of the app use. Each may be ? */
+    METHOD PUBLIC VOID SetSelection ( INPUT pcServerId AS CHARACTER, INPUT pcDatabaseId AS CHARACTER, INPUT poSession AS JsonObject ):
         ReloadFile().
+        SetText("lastServerId", pcServerId).
+        SetText("lastDatabase", pcDatabaseId).
+        SetValue(oValues, "lastSession", poSession).
+        SaveAll().
+    END METHOD.
+
+    /* ? removes the value */
+    METHOD PRIVATE VOID SetText ( INPUT pcName AS CHARACTER, INPUT pcValue AS CHARACTER ):
         IF oValues:Has(pcName) THEN oValues:Remove(pcName).
         IF pcValue NE ? THEN oValues:Add(pcName, pcValue).
-        SaveAll().
     END METHOD.
 
     METHOD PUBLIC VOID SetJson ( INPUT pcName AS CHARACTER, INPUT poValue AS JsonConstruct ):
@@ -70,6 +77,59 @@ CLASS tablescope.Settings:
         SaveAll().
     END METHOD.
 
+    /* Changes only this entry of a list of objects with an id. ? removes it */
+    METHOD PUBLIC VOID SetEntry ( INPUT pcName AS CHARACTER, INPUT pcId AS CHARACTER, INPUT poEntry AS JsonObject ):
+
+        DEFINE VARIABLE oList  AS JsonArray NO-UNDO.
+        DEFINE VARIABLE iFound AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER   NO-UNDO.
+
+        ReloadFile().
+        IF NOT VALID-OBJECT(JsonReader:GetArray(oValues, pcName)) THEN
+            SetValue(oValues, pcName, NEW JsonArray()).
+        oList = oValues:GetJsonArray(pcName).
+        DO i = 1 TO oList:Length:
+            IF iFound EQ 0 AND JsonReader:GetText(JsonReader:GetObject(oList, i), "id") EQ pcId THEN iFound = i.
+        END.
+
+        IF NOT VALID-OBJECT(poEntry) THEN DO:
+            IF iFound GT 0 THEN oList:Remove(iFound).
+        END.
+        ELSE IF iFound GT 0 THEN
+            oList:Set(iFound, poEntry).
+        ELSE
+            oList:Add(poEntry).
+        SaveAll().
+
+    END METHOD.
+
+    /* One property of an object. The others stay as they are in the file */
+    METHOD PUBLIC VOID SetProperty ( INPUT pcName AS CHARACTER, INPUT pcProperty AS CHARACTER, INPUT pcValue AS CHARACTER ):
+        OpenProperty(pcName, pcProperty):Add(pcProperty, pcValue).
+        SaveAll().
+    END METHOD.
+
+    METHOD PUBLIC VOID SetProperty ( INPUT pcName AS CHARACTER, INPUT pcProperty AS CHARACTER, INPUT plValue AS LOGICAL ):
+        OpenProperty(pcName, pcProperty):Add(pcProperty, plValue).
+        SaveAll().
+    END METHOD.
+
+    METHOD PUBLIC VOID SetProperty ( INPUT pcName AS CHARACTER, INPUT pcProperty AS CHARACTER, INPUT piValue AS INTEGER ):
+        OpenProperty(pcName, pcProperty):Add(pcProperty, piValue).
+        SaveAll().
+    END METHOD.
+
+    /* The object that is saved now, without this property */
+    METHOD PRIVATE JsonObject OpenProperty ( INPUT pcName AS CHARACTER, INPUT pcProperty AS CHARACTER ):
+        DEFINE VARIABLE oObject AS JsonObject NO-UNDO.
+        ReloadFile().
+        IF NOT VALID-OBJECT(JsonReader:GetObject(oValues, pcName)) THEN
+            SetValue(oValues, pcName, NEW JsonObject()).
+        oObject = oValues:GetJsonObject(pcName).
+        IF oObject:Has(pcProperty) THEN oObject:Remove(pcProperty).
+        RETURN oObject.
+    END METHOD.
+
     METHOD PRIVATE VOID SetValue ( INPUT poTarget AS JsonObject, INPUT pcName AS CHARACTER, INPUT poValue AS JsonConstruct ):
         IF poTarget:Has(pcName) THEN poTarget:Remove(pcName).
         IF NOT VALID-OBJECT(poValue) THEN RETURN.
@@ -80,8 +140,9 @@ CLASS tablescope.Settings:
     END METHOD.
 
     /* Another copy of the app may have saved something since, so change only one value of what is there now */
-    METHOD PRIVATE VOID ReloadFile():
+    METHOD PUBLIC VOID ReloadFile():
         DEFINE VARIABLE oSaved AS JsonObject NO-UNDO.
+        /* The file does not have the changes of this copy yet. Once they can be saved, they replace those of other copies */
         IF lUnsaved THEN RETURN.
         oSaved = LoadFile().
         IF VALID-OBJECT(oSaved) AND System.IO.File:Exists(cFile) THEN oValues = oSaved.

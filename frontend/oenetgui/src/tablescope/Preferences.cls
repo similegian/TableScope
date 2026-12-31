@@ -58,43 +58,43 @@ CLASS tablescope.Preferences:
 
     METHOD PUBLIC VOID SetDarkMode ( INPUT plDark AS LOGICAL ):
         THIS-OBJECT:DarkMode = plDark.
-        SaveAll().
+        oSettings:SetProperty("prefs", "darkMode", plDark).
     END METHOD.
 
     METHOD PUBLIC VOID SetComparisonWindow ( INPUT pcWindow AS CHARACTER ):
         THIS-OBJECT:ComparisonWindow = pcWindow.
-        SaveAll().
+        oSettings:SetProperty("prefs", "comparisonWindow", pcWindow).
     END METHOD.
 
     METHOD PUBLIC VOID SetHideInactive ( INPUT plHide AS LOGICAL ):
         THIS-OBJECT:HideInactive = plHide.
-        SaveAll().
+        oSettings:SetProperty("prefs", "hideInactive", plHide).
     END METHOD.
 
     METHOD PUBLIC VOID SetPageSize ( INPUT piSize AS INTEGER ):
         THIS-OBJECT:PageSize = piSize.
-        SaveAll().
+        oSettings:SetProperty("prefs", "pageSize", piSize).
     END METHOD.
 
     METHOD PUBLIC VOID SetRefreshInterval ( INPUT piSeconds AS INTEGER ):
         THIS-OBJECT:RefreshInterval = piSeconds.
-        SaveAll().
+        oSettings:SetProperty("prefs", "autoRefreshIntervalSeconds", piSeconds).
     END METHOD.
 
     METHOD PUBLIC VOID SetKeepOnTop ( INPUT plOnTop AS LOGICAL ):
         THIS-OBJECT:KeepOnTop = plOnTop.
-        SaveAll().
+        oSettings:SetProperty("prefs", "keepOnTop", plOnTop).
     END METHOD.
 
     METHOD PUBLIC VOID SetTableOnly ( INPUT plTableOnly AS LOGICAL ):
         THIS-OBJECT:TableOnly = plTableOnly.
-        SaveAll().
+        oSettings:SetProperty("prefs", "tableOnly", plTableOnly).
     END METHOD.
 
     METHOD PUBLIC VOID SetWindowPlace ( INPUT pcPlace AS CHARACTER ):
         IF pcPlace EQ THIS-OBJECT:WindowPlace THEN RETURN.
         THIS-OBJECT:WindowPlace = pcPlace.
-        SaveAll().
+        oSettings:SetProperty("prefs", "windowPlace", pcPlace).
     END METHOD.
 
     METHOD PRIVATE LOGICAL IsPlace ( INPUT pcPlace AS CHARACTER ):
@@ -109,20 +109,6 @@ CLASS tablescope.Preferences:
         CATCH oError AS Progress.Lang.Error:
             RETURN FALSE.
         END CATCH.
-    END METHOD.
-
-    METHOD PRIVATE VOID SaveAll():
-        DEFINE VARIABLE oSaved AS JsonObject NO-UNDO.
-        oSaved = NEW JsonObject().
-        oSaved:Add("darkMode",                   THIS-OBJECT:DarkMode).
-        oSaved:Add("comparisonWindow",           THIS-OBJECT:ComparisonWindow).
-        oSaved:Add("hideInactive",               THIS-OBJECT:HideInactive).
-        oSaved:Add("pageSize",                   THIS-OBJECT:PageSize).
-        oSaved:Add("autoRefreshIntervalSeconds", THIS-OBJECT:RefreshInterval).
-        oSaved:Add("windowPlace",                THIS-OBJECT:WindowPlace).
-        oSaved:Add("keepOnTop",                  THIS-OBJECT:KeepOnTop).
-        oSaved:Add("tableOnly",                  THIS-OBJECT:TableOnly).
-        oSettings:SetJson("prefs", oSaved).
     END METHOD.
 
 END CLASS.

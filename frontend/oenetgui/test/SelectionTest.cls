@@ -15,6 +15,7 @@ CLASS SelectionTest:
     @Test.
     METHOD PUBLIC VOID RemembersASession():
         oApp = NEW TestApp().
+        oApp:Servers:SelectServer(Servers:LocalId).
         SetSessions("[~{'session_id':7,'started_at':'A'~},~{'session_id':8~}]").
         oApp:Selection:SelectSession(9).
         Assert:IsTrue(oApp:Selection:SessionId EQ ?).
@@ -42,6 +43,7 @@ CLASS SelectionTest:
     @Test.
     METHOD PUBLIC VOID TellsApartSessionsWithTheSameNumber():
         oApp = NEW TestApp().
+        oApp:Servers:SelectServer(Servers:LocalId).
         SetSessions("[~{'session_id':7,'started_at':'2024-03-01T14:22:00.100Z'~}]").
         oApp:Selection:SelectSession(7).
         oApp:Restart().
@@ -65,7 +67,7 @@ CLASS SelectionTest:
     @Test.
     METHOD PUBLIC VOID SkipsSessionsWithoutANumber():
         oApp = NEW TestApp().
-        SetSessions("[~{'session_id':0~},~{'session_id':-1~},~{'session_id':1.5~},~{'session_id':'2'~},null,3,~{~},~{'session_id':4,'username':null~}]").
+        SetSessions("[~{'session_id':0~},~{'session_id':-1~},~{'session_id':1.5~},~{'session_id':'2'~},~{'session_id':9223372036854775808~},null,3,~{~},~{'session_id':4,'username':null~}]").
         Assert:Equals(2, oApp:Selection:Sessions:Length).
         oApp:Selection:SetSessions(?).
         Assert:Equals(0, oApp:Selection:Sessions:Length).

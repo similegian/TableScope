@@ -211,6 +211,7 @@ CLASS WindowTest:
         cLight = ReadColorNames("light").
         cDark  = ReadColorNames("dark").
         Assert:Equals(EXTENT(cLight), EXTENT(cDark)).
+        Assert:Equals(EXTENT(cLight), NUM-ENTRIES(Theme:ColorNames)).
         oTheme = NEW Theme(oApp:Preferences).
         DO i = 1 TO 2:
             oApp:Preferences:SetDarkMode(i EQ 1).
@@ -233,6 +234,20 @@ CLASS WindowTest:
         Assert:IsTrue(ReadDamagedTheme("~{'name':'x',") MATCHES "The theme *json cannot be used. *").
         Assert:IsTrue(ReadDamagedTheme("~{'name':'x','dark':true,'signs':~{~}~}") MATCHES "*It needs a name, dark, signs and colors.").
         Assert:IsTrue(ReadDamagedTheme("~{'name':'x','dark':true,'signs':~{~},'colors':~{'text':'#12345z'~}~}") MATCHES "*cannot be used. text: *").
+        Assert:IsTrue(ReadDamagedTheme("~{'name':'x','dark':true,'signs':~{~},'colors':~{'text':'#123456'~}~}") MATCHES "*The colour background is missing.").
+        Assert:IsTrue(ReadThemeWithSigns("~{'critical':'!'~}") MATCHES "*needs two different signs*").
+        Assert:IsTrue(ReadThemeWithSigns("~{'warning':'!','critical':'!'~}") MATCHES "*needs two different signs*").
+        Assert:IsTrue(ReadThemeWithSigns("~{'warning':'','critical':'!'~}") MATCHES "*needs two different signs*").
+        Assert:Equals("", ReadThemeWithSigns("~{'warning':'*','critical':'!'~}")).
+    END METHOD.
+
+    METHOD PRIVATE CHARACTER ReadThemeWithSigns ( INPUT pcSigns AS CHARACTER ):
+        DEFINE VARIABLE cColors AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER   NO-UNDO.
+        DO i = 1 TO NUM-ENTRIES(Theme:ColorNames):
+            cColors = cColors + (IF i EQ 1 THEN "" ELSE ",") + SUBSTITUTE("'&1':'#123456'", ENTRY(i, Theme:ColorNames)).
+        END.
+        RETURN ReadDamagedTheme("~{'name':'x','dark':true,'signs':" + pcSigns + ",'colors':~{" + cColors + "~}~}").
     END METHOD.
 
     METHOD PRIVATE CHARACTER ReadDamagedTheme ( INPUT pcJson AS CHARACTER ):

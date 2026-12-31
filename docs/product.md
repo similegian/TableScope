@@ -88,7 +88,8 @@ It behaves as above, except for this:
 - It starts as a narrow window at the side of the screen, and remembers its size and place. When it is narrow, texts are shorter,
   numbers from 100,000 are rounded, and signs replace the text labels of the thresholds.
 - It can show only the table. Stale data, errors and restarts of the database are still shown, and also whether a filter or a
-  session limits what is there.
+  session limits what is there, including Hide Inactive. How many tables are not counted is only shown with everything else.
+- The API always has to be at `/api` below the base URL of a server. The web app can use another path.
 - The title shows how many tables have a critical value, so that the taskbar tells it when another app covers the window.
 - Times are always in 24 hours.
 

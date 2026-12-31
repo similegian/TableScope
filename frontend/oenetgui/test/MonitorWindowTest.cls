@@ -60,6 +60,28 @@ CLASS MonitorWindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID TellsScreenReadersAboutRefreshes():
+        AnswerStats("a:9:0:0:0,b:0:0:0:0:x").
+        Assert:IsTrue(Announcer:LastText BEGINS "Last updated ").
+        Windows:PressIn(oForm, "refresh").
+        Assert:Equals("Loading table activity", Announcer:LastText).
+        AnswerSessions().
+        oServer:RefuseWith("stats", "timeout", 0).
+        Assert:Equals("Could not refresh table activity data. The server did not answer in time.", Announcer:LastText).
+        /* Not about every automatic one, but still when it fails */
+        Choose("intervals", "Every 5 seconds").
+        Announcer:LastText = "".
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        AnswerStats("a:10:0:0:0").
+        Assert:Equals("", Announcer:LastText).
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        oServer:RefuseWith("stats", "http", 500).
+        Assert:IsTrue(Announcer:LastText BEGINS "Could not refresh table activity data.").
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID StartsInTheFilter():
         DEFINE VARIABLE oFocused AS Control NO-UNDO.
         /* The innermost one */
@@ -106,6 +128,33 @@ CLASS MonitorWindowTest:
         Assert:IsTrue(CAST(Windows:FindControl(oForm, "hide-inactive"), CheckBox):Checked).
         CAST(Windows:FindControl(oForm, "hide-inactive"), CheckBox):Checked = FALSE.
         Assert:IsFalse(oApp:Preferences:HideInactive).
+    END METHOD.
+
+    /* As after a start while the server cannot list its sessions */
+    @Test.
+    METHOD PUBLIC VOID LeavesASessionThatItCannotCheck():
+        DEFINE VARIABLE oList AS ComboBox NO-UNDO.
+        oApp:Monitor:ChooseSession(7).
+        AnswerSessions().
+        oForm:Dispose().
+        ASSIGN
+            oServer = NEW FakeServer()
+            oApp    = NEW App(cFile, oServer)
+            oForm   = NEW MainForm(oApp).
+        oForm:Show().
+        /* The window does this itself, but only in the message loop */
+        oApp:Connector:Start(FALSE).
+        oServer:Answer("health", "~{'version':'1'~}").
+        oServer:Answer("databases", "~{'databases':[~{'db_id':'sales','label':'Sales'~}]~}").
+        oServer:RefuseWith("sessions", "http", 500).
+        oServer:RefuseWith("sessions", "http", 500).
+        oList = CAST(Windows:FindControl(oForm, "sessions"), ComboBox).
+        Assert:Equals("7 - not checked", oList:Text).
+        Choose("sessions", "All sessions").
+        oServer:RefuseWith("sessions", "http", 500).
+        Assert:IsTrue(oServer:GetLastRequest("stats"):SessionId EQ ?).
+        Assert:Equals("All sessions", oList:Text).
+        Assert:Equals(1, oList:Items:Count).
     END METHOD.
 
     @Test.
@@ -294,6 +343,9 @@ CLASS MonitorWindowTest:
         Assert:IsFalse(IsVisible("footer")).
         Assert:IsTrue(oGrid:Visible).
         Assert:IsTrue(GetText("slim") BEGINS "Sales   ").
+        oApp:Monitor:HideInactive(TRUE).
+        Assert:IsTrue(GetText("slim") BEGINS "Sales, filtered   ").
+        oApp:Monitor:HideInactive(FALSE).
         oApp:Monitor:View:SetSearchTerm("a").
         oApp:Monitor:ChooseSession(7).
         AnswerSessions().

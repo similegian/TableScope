@@ -112,9 +112,50 @@ CLASS ConnectorTest:
         Assert:IsTrue(oApp:Connector:ErrorMessage MATCHES "*answered with an error (500)*").
         oApp:Connector:Start(FALSE).
         oApp:Server:Answer("health", "~{'version':'1'~}").
-        oApp:Server:Answer("databases", "~{'databases':'x'~}").
+        oApp:Server:Answer("databases", "~{'databases':[]~}").
         Assert:Equals('No databases are configured for "alpha".', oApp:Connector:ErrorMessage).
         Assert:Equals("servers", oApp:Connector:Screen).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID KeepsTheSelectionIfTheDatabasesAreDamaged():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:Selection:SelectSession(7).
+        oApp:Restart().
+        oApp:Connector:Start(FALSE).
+        oApp:Server:Answer("health", "~{'version':'1'~}").
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':5~}]~}").
+        Assert:Equals('Could not connect to "alpha". The server sent an answer that the app does not understand.', oApp:Connector:ErrorMessage).
+        Assert:Equals("servers", oApp:Connector:Screen).
+        Assert:Equals("sales", oApp:Selection:DatabaseId).
+        Assert:Equals(INT64(7), oApp:Selection:SessionId).
+    END METHOD.
+
+    /* Otherwise it would show the activity of everybody instead */
+    @Test.
+    METHOD PUBLIC VOID KeepsASessionThatItCannotCheck():
+        DEFINE VARIABLE i AS INTEGER NO-UNDO.
+        DO i = 1 TO 2:
+            oApp = NEW TestApp().
+            oApp:OpenMonitor().
+            oApp:Selection:SelectSession(7).
+            oApp:Restart().
+            oApp:Connector:Start(FALSE).
+            oApp:Server:Answer("health", "~{'version':'1'~}").
+            oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'sales'~},~{'db_id':'stock'~}]~}").
+            IF i EQ 1 THEN oApp:Server:RefuseWith("sessions", "http", 500).
+            ELSE oApp:Server:Answer("sessions", "~{'sessions':null~}").
+            Assert:Equals("monitor", oApp:Connector:Screen).
+            Assert:Equals(INT64(7), oApp:Selection:SessionId).
+            oApp:Monitor:Open().
+            oApp:Server:RefuseWith("sessions", "timeout", 0).
+            Assert:Equals(0, oApp:Server:CountAsked("stats")).
+            Assert:IsTrue(oApp:Monitor:ErrorMessage BEGINS "Could not check that the selected session is still connected").
+            oApp:Monitor:Refresh().
+            oApp:AnswerSessions().
+            Assert:Equals(INT64(7), oApp:Server:GetLastRequest("stats"):SessionId).
+        END.
     END METHOD.
 
     @Test.

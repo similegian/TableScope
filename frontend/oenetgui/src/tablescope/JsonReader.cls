@@ -16,7 +16,7 @@ CLASS tablescope.JsonReader:
         RETURN (IF HasType(poObject, pcName, JsonDataType:BOOLEAN) THEN poObject:GetLogical(pcName) ELSE ?).
     END METHOD.
 
-    /* An integer of 0 or more */
+    /* An integer of 0 or more. ? if it does not fit into an INT64 */
     METHOD PUBLIC STATIC INT64 GetCount ( INPUT poObject AS JsonObject, INPUT pcName AS CHARACTER ):
 
         DEFINE VARIABLE deValue AS DECIMAL NO-UNDO.
@@ -25,6 +25,10 @@ CLASS tablescope.JsonReader:
             RETURN ?.
         deValue = poObject:GetDecimal(pcName).
         RETURN (IF deValue GE 0 AND deValue EQ TRUNCATE(deValue, 0) THEN INT64(deValue) ELSE ?).
+
+        CATCH oError AS Progress.Lang.Error:
+            RETURN ?.
+        END CATCH.
 
     END METHOD.
 

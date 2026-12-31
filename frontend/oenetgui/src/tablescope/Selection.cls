@@ -146,7 +146,7 @@ CLASS tablescope.Selection:
         ASSIGN
             THIS-OBJECT:DatabaseId = pcDatabaseId
             iVersion               = iVersion + 1.
-        oSettings:SetText("lastDatabase", pcDatabaseId).
+        SaveSelection().
     END METHOD.
 
     METHOD PRIVATE LOGICAL IsChosen ( INPUT poSession AS JsonObject ):
@@ -158,7 +158,6 @@ CLASS tablescope.Selection:
 
     METHOD PRIVATE VOID SetSession ( INPUT poSession AS JsonObject ):
 
-        DEFINE VARIABLE oSaved AS JsonObject NO-UNDO.
         DEFINE VARIABLE cStart AS CHARACTER  NO-UNDO.
         DEFINE VARIABLE lSame  AS LOGICAL    NO-UNDO.
 
@@ -168,7 +167,7 @@ CLASS tablescope.Selection:
                 THIS-OBJECT:SessionId    = ?
                 THIS-OBJECT:SessionStart = ?
                 iVersion                 = iVersion + 1.
-            oSettings:SetJson("lastSession", oSaved).
+            SaveSelection().
             RETURN.
         END.
 
@@ -183,11 +182,20 @@ CLASS tablescope.Selection:
             THIS-OBJECT:SessionStart = cStart.
         IF NOT lSame THEN iVersion = iVersion + 1.
 
-        oSaved = NEW JsonObject().
-        oSaved:Add("session_id", THIS-OBJECT:SessionId).
-        IF cStart NE ? THEN oSaved:Add("started_at", cStart).
-        oSettings:SetJson("lastSession", oSaved).
+        SaveSelection().
 
+    END METHOD.
+
+    /* Without a server there is nothing to return to, and the file may have what another copy of the app uses */
+    METHOD PRIVATE VOID SaveSelection():
+        DEFINE VARIABLE oSession AS JsonObject NO-UNDO.
+        IF oServers:ActiveId EQ ? THEN RETURN.
+        IF THIS-OBJECT:SessionId NE ? THEN DO:
+            oSession = NEW JsonObject().
+            oSession:Add("session_id", THIS-OBJECT:SessionId).
+            IF THIS-OBJECT:SessionStart NE ? THEN oSession:Add("started_at", THIS-OBJECT:SessionStart).
+        END.
+        oSettings:SetSelection(oServers:ActiveId, THIS-OBJECT:DatabaseId, oSession).
     END METHOD.
 
 END CLASS.
