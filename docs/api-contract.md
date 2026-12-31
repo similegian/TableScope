@@ -55,7 +55,7 @@ The counters of every table, for all sessions together. The server neither sorts
 | Field | Required | Meaning |
 |---|---|---|
 | `timestamp` | Yes | When the counters were read |
-| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters. Without it, clients cannot notice a restart, so send it if possible. It has to belong to the counters in the same response, even if they are reset while the server reads them |
+| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters. Without it, clients cannot notice a restart, so send it if possible. It has to belong to the counters in the same response, even if they are reset while the server reads them. If the server cannot make sure of that, it answers with an error |
 | `tables` | Yes | May be empty |
 | `table_name` | Yes | Name of the table, unique in the list |
 | `reads`, `creates`, `updates`, `deletes` | Yes | Totals since the database started. Integers of 0 or more |

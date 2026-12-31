@@ -11,8 +11,9 @@ CLASS TestableHandler INHERITS TableScopeHandler:
         GET.
         PRIVATE SET.
 
-    /* Something that happens while the handler reads the counters */
-    DEFINE PUBLIC PROPERTY StatisticsAreReset AS LOGICAL NO-UNDO
+    /* Things that happen while the handler reads the counters */
+    /* How often the statistics are reset: once after each time that the handler asks for the last reset */
+    DEFINE PUBLIC PROPERTY Resets AS INTEGER NO-UNDO
         GET.
         SET.
     DEFINE PUBLIC PROPERTY SessionEnds AS LOGICAL NO-UNDO
@@ -34,11 +35,10 @@ CLASS TestableHandler INHERITS TableScopeHandler:
         RETURN THIS-OBJECT:HandleException(poError, NEW FakeWebRequest("/api/health", "", "")).
     END METHOD.
 
-    /* The first answer is from before the reset */
     METHOD OVERRIDE PROTECTED DATETIME-TZ GetCountingSince ( INPUT pcDbId AS CHARACTER ):
-        IF THIS-OBJECT:StatisticsAreReset THEN DO:
-            THIS-OBJECT:StatisticsAreReset = FALSE.
-            RETURN ADD-INTERVAL(SUPER:GetCountingSince(pcDbId), -1, "hours").
+        IF THIS-OBJECT:Resets GT 0 THEN DO:
+            THIS-OBJECT:Resets = THIS-OBJECT:Resets - 1.
+            RETURN ADD-INTERVAL(SUPER:GetCountingSince(pcDbId), -1 - THIS-OBJECT:Resets, "hours").
         END.
         RETURN SUPER:GetCountingSince(pcDbId).
     END METHOD.
