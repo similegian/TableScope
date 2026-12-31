@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Compiles the app with the Ant that comes with OpenEdge. Needs Windows:  proant  -->
-<project name="TableScope-OENetGUI" default="compile">
+<!-- Builds build/TableScope, a folder with the app, with the Ant that comes with OpenEdge. Needs Windows:  proant  -->
+<project name="TableScope-OENetGUI" default="app">
 
   <property environment="env"/>
   <property name="dlc" value="${env.DLC}"/>
@@ -39,6 +39,23 @@
     <copy todir="${build.dir}/rcode">
       <fileset dir="src" includes="**/*.png, **/*.json"/>
     </copy>
+  </target>
+
+  <target name="app" depends="compile" description="Puts the app and its start file into one folder">
+    <copy todir="${build.dir}/TableScope/app">
+      <fileset dir="${build.dir}/rcode"/>
+    </copy>
+    <pathconvert property="dlc.windows" dirsep="\">
+      <path location="${dlc}"/>
+    </pathconvert>
+    <copy file="deploy/TableScope.bat" todir="${build.dir}/TableScope">
+      <filterset>
+        <filter token="DLC" value="${dlc.windows}"/>
+      </filterset>
+    </copy>
+    <!-- Git may have changed the ends of the lines -->
+    <fixcrlf srcdir="${build.dir}/TableScope" includes="*.bat" eol="crlf"/>
+    <echo>Built ${build.dir}/TableScope. Copy the folder to where you want it, and start TableScope.bat in it.</echo>
   </target>
 
   <target name="test" depends="compile" description="Runs the tests, partly with a temporary database">

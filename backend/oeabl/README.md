@@ -6,7 +6,7 @@ The [API](../../docs/api-contract.md) for OpenEdge databases, as a PASOE web han
 | Path | What is there |
 |---|---|
 | `src/AppServer/TableScopeHandler.cls` | Addresses, errors and sending the response |
-| `src/api/ResponseBuilder.cls` | Builds the answers. Works without PASOE too |
+| `src/api/ResponseBuilder.cls` | Builds the answers. The [Windows app](../../frontend/oenetgui) uses it without PASOE |
 | `src/data/TableStats.cls` | Reads the statistics from the database's virtual system tables |
 | `deploy/` | PASOE settings, and the redirect from the short address to the app |
 | `test/` | The tests, and the schema of their database |

@@ -10,9 +10,11 @@
    git push origin v1.2.3
    ```
 
-   GitHub Actions runs the checks, builds the zip with [`package-release.sh`](../scripts/package-release.sh) and creates a draft on
+   GitHub Actions runs the checks, builds the two zips with [`package-release.sh`](../scripts/package-release.sh) and creates a draft on
    the [releases page](https://github.com/similegian/TableScope/releases). Only people who can edit the repository see it there.
-3. Install the zip from the draft on a new PASOE instance, as in [Deploying on PASOE](deploy-pasoe.md), and try the app.
+3. Install the PASOE zip from the draft on a new instance, as in [Deploying on PASOE](deploy-pasoe.md), and try the app. Build the
+   Windows app from the other zip, as in [its guide](../frontend/oenetgui/README.md), and try it with that instance and with a database
+   of its own.
 4. Replace the generated notes with short ones: what is new for users, how to install it, and what to watch out for.
 5. Publish the draft. Versions below 1.0 are marked as pre-releases.
 
