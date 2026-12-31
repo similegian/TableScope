@@ -45,7 +45,7 @@ The counters of every table, for all sessions together. The server neither sorts
 ```json
 {
   "timestamp": "2024-03-01T14:22:00Z",
-  "counting_since": "2024-03-01T06:00:00Z",
+  "counting_since": "2024-03-01T06:00:00.250Z",
   "tables": [
     { "table_name": "customer", "reads": 12450, "creates": 320, "updates": 89, "deletes": 12 }
   ]
@@ -55,7 +55,7 @@ The counters of every table, for all sessions together. The server neither sorts
 | Field | Required | Meaning |
 |---|---|---|
 | `timestamp` | Yes | When the counters were read |
-| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters. Without it, clients cannot notice a restart, so send it if possible. It has to belong to the counters in the same response, even if they are reset while the server reads them. If the server cannot make sure of that, it answers with an error |
+| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters. Without it, clients cannot notice a restart, so send it if possible, with milliseconds if the database knows them. It has to belong to the counters in the same response, even if they are reset while the server reads them. If the server cannot make sure of that, it answers with an error |
 | `tables` | Yes | May be empty |
 | `table_name` | Yes | Name of the table, unique in the list |
 | `reads`, `creates`, `updates`, `deletes` | Yes | Totals since the database started. Integers of 0 or more |
@@ -80,7 +80,7 @@ The active sessions of the database.
 ```json
 {
   "sessions": [
-    { "session_id": 8, "username": "appuser", "pid": 12301, "client_type": "REMOTE", "client_address": "192.168.1.20", "started_at": "2024-03-01T14:22:00Z" }
+    { "session_id": 8, "username": "appuser", "pid": 12301, "client_type": "REMOTE", "client_address": "192.168.1.20", "started_at": "2024-03-01T14:22:00.417Z" }
   ]
 }
 ```
@@ -92,7 +92,7 @@ The active sessions of the database.
 | `pid` | No | Process ID |
 | `client_type` | No | For example `"REMOTE"` |
 | `client_address` | No | Network address that the client connected from. Tells apart sessions that share a user name |
-| `started_at` | No | When it connected. Clients use it to tell apart sessions that had the same number, so send it if possible |
+| `started_at` | No | When it connected. Clients use it to tell apart sessions that had the same number, so send it if possible, with milliseconds if the database knows them |
 
 ## Errors
 
@@ -111,7 +111,7 @@ Every error has a matching HTTP status and this body. The text must not reveal i
 
 ## Rules for both sides
 
-- **Times** are ISO 8601 in UTC, such as `2024-03-01T14:22:00Z`.
+- **Times** are ISO 8601 in UTC, such as `2024-03-01T14:22:00Z` or `2024-03-01T14:22:00.417Z`.
 - **Unknown fields** are ignored, so new ones can be added without a new version.
 - **Other addresses:** if the app is served from another address than the API, the server has to allow that address with CORS
   headers, for GET.

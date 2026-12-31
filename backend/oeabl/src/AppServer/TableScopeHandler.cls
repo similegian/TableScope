@@ -207,7 +207,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
             oBody:Set("tables", NEW JsonArray()).
         /* The session that has the number now may not be the one that the client means */
         ELSE IF dtStarted NE ? THEN
-            oBody:Add("session_started_at", THIS-OBJECT:FormatUtc(dtStarted)).
+            oBody:Add("session_started_at", THIS-OBJECT:FormatUtcExact(dtStarted)).
 
         RETURN THIS-OBJECT:WriteJsonResponse(oBody, StatusCodeEnum:OK).
 
@@ -270,7 +270,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
             /* Optional: started_at - omit if unknown */
             dtSince = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
             IF dtSince NE ? THEN
-                oSession:Add("started_at", THIS-OBJECT:FormatUtc(dtSince)).
+                oSession:Add("started_at", THIS-OBJECT:FormatUtcExact(dtSince)).
 
             oSessions:Add(oSession).
             hQuery:GET-NEXT().
@@ -320,7 +320,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
         oBody:Add("timestamp", THIS-OBJECT:FormatUtc(NOW)).
         /* Optional: counting_since - omit if unknown */
         IF dtSince NE ? THEN
-            oBody:Add("counting_since", THIS-OBJECT:FormatUtc(dtSince)).
+            oBody:Add("counting_since", THIS-OBJECT:FormatUtcExact(dtSince)).
         oBody:Add("tables", THIS-OBJECT:BuildTablesArray(hTables)).
 
         RETURN oBody.
@@ -396,6 +396,17 @@ CLASS TableScopeHandler INHERITS WebHandler:
         ( INPUT ptzMoment AS DATETIME-TZ ):
 
         RETURN SUBSTRING(ISO-DATE(DATETIME-TZ(ptzMoment, 0)), 1, 19) + "Z".
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: The same with milliseconds, e.g. 2024-03-01T14:22:00.123Z.
+      Notes:   For the starts that clients compare. Two can be in the same second.
+    ------------------------------------------------------------------------------*/
+    METHOD PRIVATE CHARACTER FormatUtcExact
+        ( INPUT ptzMoment AS DATETIME-TZ ):
+
+        RETURN SUBSTRING(ISO-DATE(DATETIME-TZ(ptzMoment, 0)), 1, 23) + "Z".
 
     END METHOD.
 

@@ -48,7 +48,7 @@ CLASS TableScopeHandlerTest:
 
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
         AssertUtc(oHandler:Body:GetCharacter("timestamp")).
-        AssertUtc(oHandler:Body:GetCharacter("counting_since")).
+        AssertUtcExact(oHandler:Body:GetCharacter("counting_since")).
         Assert:IsFalse(oHandler:Body:Has("session_started_at")).
         Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
 
@@ -75,7 +75,10 @@ CLASS TableScopeHandlerTest:
         oSession = FindSession(iMySession).
         Assert:IsTrue(oSession:Has("username")).
         Assert:IsTrue(oSession:GetInteger("pid") GT 0).
-        AssertUtc(oSession:GetCharacter("started_at")).
+        AssertUtcExact(oSession:GetCharacter("started_at")).
+        FIND FIRST _Connect NO-LOCK WHERE _Connect._Connect-Id = iMySession.
+        Assert:Equals(STRING(MTIME(_Connect._Connect-Time-TZ) MODULO 1000, "999"),
+                      SUBSTRING(oSession:GetCharacter("started_at"), 21, 3)).
         /* The tests use shared memory */
         Assert:IsFalse(oSession:Has("client_address")).
 
@@ -150,7 +153,7 @@ CLASS TableScopeHandlerTest:
         oHandler:Resets = 1.
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
         /* Fails for the time before the reset, which is too old */
-        AssertUtc(oHandler:Body:GetCharacter("counting_since")).
+        AssertUtcExact(oHandler:Body:GetCharacter("counting_since")).
         Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
     END METHOD.
 
@@ -277,6 +280,14 @@ CLASS TableScopeHandlerTest:
             0, 0), "seconds").
         Assert:IsTrue(iAge GE 0 AND iAge LT 600).
 
+    END METHOD.
+
+    /* The same with milliseconds, such as 2024-03-01T14:22:00.123Z */
+    METHOD PRIVATE VOID AssertUtcExact ( INPUT pcTimestamp AS CHARACTER ):
+        Assert:Equals(24, LENGTH(pcTimestamp)).
+        Assert:Equals(".", SUBSTRING(pcTimestamp, 20, 1)).
+        Assert:Equals("Z", SUBSTRING(pcTimestamp, 24)).
+        AssertUtc(SUBSTRING(pcTimestamp, 1, 19) + "Z").
     END METHOD.
 
 END CLASS.

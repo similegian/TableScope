@@ -19,13 +19,13 @@ const DATABASES = [
 
 const SESSIONS = {
   sports2020: [
-    { session_id: 1, username: "admin",   pid: 10011, client_type: "LOCAL",  started_at: "2024-03-01T08:00:00Z" },
-    { session_id: 2, username: "appuser", pid: 10012, client_type: "REMOTE", client_address: "192.168.1.21", started_at: "2024-03-01T09:15:00Z" },
-    { session_id: 3, username: "devuser", pid: 10013, client_type: "REMOTE", client_address: "192.168.1.22", started_at: "2024-03-01T11:30:00Z" },
+    { session_id: 1, username: "admin",   pid: 10011, client_type: "LOCAL",  started_at: "2024-03-01T08:00:00.412Z" },
+    { session_id: 2, username: "appuser", pid: 10012, client_type: "REMOTE", client_address: "192.168.1.21", started_at: "2024-03-01T09:15:00.087Z" },
+    { session_id: 3, username: "devuser", pid: 10013, client_type: "REMOTE", client_address: "192.168.1.22", started_at: "2024-03-01T11:30:00.655Z" },
   ],
   inventory: [
-    { session_id: 4, username: "admin",   pid: 20001, client_type: "LOCAL",  started_at: "2024-03-01T07:00:00Z" },
-    { session_id: 5, username: "svcacct", pid: 20002, client_type: "REMOTE", client_address: "192.168.1.30", started_at: "2024-03-01T07:01:00Z" },
+    { session_id: 4, username: "admin",   pid: 20001, client_type: "LOCAL",  started_at: "2024-03-01T07:00:00.230Z" },
+    { session_id: 5, username: "svcacct", pid: 20002, client_type: "REMOTE", client_address: "192.168.1.30", started_at: "2024-03-01T07:01:00.918Z" },
   ],
 };
 
@@ -162,7 +162,7 @@ const BASE_TABLES = {
 
 // Counters grow each request to simulate live activity
 const counters = JSON.parse(JSON.stringify(BASE_TABLES));
-const COUNTING_SINCE = nowIso();
+const COUNTING_SINCE = new Date().toISOString();
 
 function tickCounters(dbId) {
   for (const table of counters[dbId]) {

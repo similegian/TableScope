@@ -6,7 +6,7 @@ const port = Number(process.env.PORT);
 const state = {
   statsRequestCount: 0,
   offlineRemaining: 0,
-  countingSince: '2026-03-08T06:00:00Z',
+  countingSince: '2026-03-08T06:00:00.250Z',
   mode: 'default'
 };
 
@@ -115,7 +115,7 @@ function handleControl(response, payload) {
   if (payload.action === 'reset') {
     state.statsRequestCount = 0;
     state.offlineRemaining = 0;
-    state.countingSince = '2026-03-08T06:00:00Z';
+    state.countingSince = '2026-03-08T06:00:00.250Z';
     state.mode = 'default';
     writeJson(response, 200, { ok: true, state });
     return;
@@ -124,7 +124,7 @@ function handleControl(response, payload) {
   // The counters start at zero again, and then count some activity
   if (payload.action === 'restart-database') {
     state.statsRequestCount = 0;
-    state.countingSince = '2026-03-08T07:00:00Z';
+    state.countingSince = '2026-03-08T07:00:00.417Z';
     writeJson(response, 200, { ok: true, state });
     return;
   }
