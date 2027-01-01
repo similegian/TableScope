@@ -7,9 +7,19 @@ ADD FIELD "name" OF "customer" AS character
   INITIAL ""
   ORDER 10
 
+ADD FIELD "nr" OF "customer" AS integer
+  FORMAT ">>9"
+  INITIAL "0"
+  ORDER 20
+
 ADD INDEX "name" ON "customer"
   AREA "Schema Area"
   PRIMARY
+  INDEX-FIELD "name" ASCENDING
+
+ADD INDEX "nr_name" ON "customer"
+  AREA "Schema Area"
+  INDEX-FIELD "nr" ASCENDING
   INDEX-FIELD "name" ASCENDING
 
 ADD TABLE "idle"
@@ -24,6 +34,11 @@ ADD FIELD "name" OF "idle" AS character
 ADD INDEX "name" ON "idle"
   AREA "Schema Area"
   PRIMARY
+  INDEX-FIELD "name" ASCENDING
+
+ADD INDEX "key" ON "idle"
+  AREA "Schema Area"
+  UNIQUE
   INDEX-FIELD "name" ASCENDING
 
 ADD TABLE "outside"

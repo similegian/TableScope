@@ -25,7 +25,7 @@ the address.
 
 The commands are for Unix. On Windows, use `tcman.bat`, `%CATALINA_BASE%` and `%DLC%`.
 
-## 1. Count every table
+## 1. Count every table and index
 
 OpenEdge collects statistics only for a range of table numbers, by default the first 50. **TableScope shows tables outside
 that range as "not counted".**
@@ -48,6 +48,25 @@ Start the database with a range that covers it, with room for new tables. For a 
 
 The statistics per session use the same range, unless `-usertablerangesize` is set. A larger range uses more shared memory
 for every user.
+
+Indexes have a range of their own, also 50 by default. It only matters for **Index activity**, which shows indexes outside
+it as "not counted". Even `sports2020` has more indexes than that. Find the highest index number:
+
+```abl
+FOR EACH _File NO-LOCK WHERE _File._File-Number > 0 AND _File._Tbl-Type = "T",
+    EACH _Index OF _File NO-LOCK BY _Index._Idx-num DESCENDING:
+    DISPLAY _Index._Idx-num _File._File-Name _Index._Index-Name.
+    LEAVE.
+END.
+```
+
+Set its range the same way. For a highest number of 400:
+
+```
+-baseindex 1 -indexrangesize 500
+```
+
+The statistics per session use this range too, unless `-userindexrangesize` is set.
 
 ## 2. Connect PASOE to the database
 
@@ -196,6 +215,10 @@ With 20 viewers refreshing every 3 seconds, the shortest interval in the app, PA
 
 Nearly all the work is done by PASOE, so to keep it away from a busy database, run PASOE on another machine.
 
+**Index activity** costs more while it is switched on. Without PASOE, in the same virtual machine and with 4 indexes per
+table, building a refresh took about 0.4 seconds with 800 tables instead of 0.1, and 0.8 instead of 0.2 with 2,000. Loading
+the names and fields, once, took 0.6 and 1.2 seconds.
+
 ## If something is wrong
 
 | What you see | Likely cause |
@@ -209,7 +232,7 @@ Nearly all the work is done by PASOE, so to keep it away from a busy database, r
 | "No databases are configured" | The agent is not connected to a database. Check step 2 and the agent log in `$CATALINA_BASE/logs` |
 | A database "cannot be read now" | It has stopped. PASOE says so only for the first seconds, and then gives no answer at all, as above. Start the database again, then choose **Try again** |
 | "Could not connect", or stale data, on the first try after a pause, then fast. Requests on the server itself are always fast | PASOE looks up the name of the server's own address, and no DNS server answers. This took 12 seconds in our test, and the app gives up after 10. Give the address a name in DNS, or in the server's `hosts` file, for example `192.168.1.20 tablescope-server` |
-| Tables are "not counted" | They are outside the range from step 1 |
+| Tables or indexes are "not counted" | They are outside the ranges from step 1 |
 
 ## Progress documentation
 
