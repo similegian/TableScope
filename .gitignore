@@ -12,3 +12,4 @@ frontend/oenetgui/build
 /release
 frontend/angular/test-results
 backend/java/target
+.claude/worktrees
