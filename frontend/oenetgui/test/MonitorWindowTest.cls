@@ -126,13 +126,36 @@ CLASS MonitorWindowTest:
 
     @Test.
     METHOD PUBLIC VOID StartsInTheFilter():
+        Assert:Equals("search", GetFocused()).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID ClearsTheFilter():
+        AnswerStats("order:9:0:0:0,item:5:0:0:0").
+        Assert:IsFalse(IsVisible("clear-search")).
+        Windows:FindControl(oForm, "search"):Text = "ite".
+        Assert:Equals(1, oGrid:RowCount).
+        Assert:IsTrue(IsVisible("clear-search")).
+        /* Beside the text, not over it */
+        Assert:IsTrue(Windows:FindControl(oForm, "search"):Right LE Windows:FindControl(oForm, "clear-search"):Left).
+        Assert:IsTrue(Windows:FindControl(oForm, "clear-search"):Bottom LE Windows:FindControl(oForm, "clear-search"):Parent:ClientSize:Height).
+        /* A click gives it the focus */
+        Windows:FindControl(oForm, "clear-search"):Select().
+        Windows:PressIn(oForm, "clear-search").
+        Assert:Equals("", GetText("search")).
+        Assert:Equals(2, oGrid:RowCount).
+        Assert:IsFalse(IsVisible("clear-search")).
+        Assert:Equals("search", GetFocused()).
+    END METHOD.
+
+    METHOD PRIVATE CHARACTER GetFocused():
         DEFINE VARIABLE oFocused AS Control NO-UNDO.
         /* The innermost one */
         oFocused = oForm:ActiveControl.
         DO WHILE TYPE-OF(oFocused, ContainerControl) AND VALID-OBJECT(CAST(oFocused, ContainerControl):ActiveControl):
             oFocused = CAST(oFocused, ContainerControl):ActiveControl.
         END.
-        Assert:Equals("search", oFocused:Name).
+        RETURN oFocused:Name.
     END METHOD.
 
     @Test.
@@ -376,6 +399,105 @@ CLASS MonitorWindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID LinesUpTheControlsInTheBar():
+        DEFINE VARIABLE cNames  AS CHARACTER NO-UNDO INITIAL "refresh,reset,export,options".
+        DEFINE VARIABLE cFooter AS CHARACTER NO-UNDO INITIAL "page-sizes-label,page-sizes,page-2,page-3,page-4,page,footer".
+        DEFINE VARIABLE cPlace  AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE iTheme  AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER   NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        oForm:Width = 420.
+        Assert:IsTrue(HaveSameMiddle("sessions", "search-label")).
+        DO i = 1 TO NUM-ENTRIES(cFooter):
+            Assert:IsTrue(HaveSameMiddle("page-1", ENTRY(i, cFooter)), ENTRY(i, cFooter)).
+            /* The text has to be in the middle too */
+            IF TYPE-OF(Windows:FindControl(oForm, ENTRY(i, cFooter)), Label) THEN
+                Assert:Equals("MiddleLeft", CAST(Windows:FindControl(oForm, ENTRY(i, cFooter)), Label):TextAlign:ToString()).
+        END.
+        Assert:Equals(Windows:FindControl(oForm, "page-sizes"):Height, Windows:FindControl(oForm, "page-1"):Height).
+        DO iTheme = 1 TO 2:
+            cPlace = DescribeHeight(Windows:FindControl(oForm, "sessions")).
+            /* The field with the button in it */
+            Assert:Equals(cPlace, DescribeHeight(Windows:FindControl(oForm, "search"):Parent)).
+            DO i = 1 TO NUM-ENTRIES(cNames):
+                Assert:Equals(cPlace, DescribeHeight(Windows:FindControl(oForm, ENTRY(i, cNames)))).
+            END.
+            Windows:PressIn(oForm, "theme").
+        END.
+        /* The options are in two rows in a narrow window */
+        CAST(Windows:FindControl(oForm, "options"), CheckBox):Checked = TRUE.
+        Assert:IsTrue(HaveSameMiddle("keep-on-top", "thresholds")).
+        oForm:Width = 900.
+        Assert:IsTrue(HaveSameMiddle("windows", "hide-inactive")).
+        Assert:IsTrue(HaveSameMiddle("keep-on-top", "thresholds")).
+        Assert:Equals(DescribeHeight(Windows:FindControl(oForm, "windows")), DescribeHeight(Windows:FindControl(oForm, "thresholds"))).
+    END METHOD.
+
+    /* On screen, to the nearest pixel, because one height can be odd and the other even */
+    METHOD PRIVATE LOGICAL HaveSameMiddle ( INPUT pcName AS CHARACTER, INPUT pcOther AS CHARACTER ):
+        RETURN ABSOLUTE(GetTwiceMiddle(pcName) - GetTwiceMiddle(pcOther)) LE 2.
+    END METHOD.
+
+    METHOD PRIVATE INTEGER GetTwiceMiddle ( INPUT pcName AS CHARACTER ):
+        DEFINE VARIABLE oControl AS Control                  NO-UNDO.
+        DEFINE VARIABLE oPlace   AS System.Drawing.Rectangle NO-UNDO.
+        ASSIGN
+            oControl = Windows:FindControl(oForm, pcName)
+            oPlace   = oControl:Parent:RectangleToScreen(oControl:Bounds).
+        RETURN oPlace:Top + oPlace:Bottom.
+    END METHOD.
+
+    /* With its border */
+    METHOD PRIVATE CHARACTER DescribeHeight ( INPUT poControl AS Control ):
+        RETURN SUBSTITUTE("top &1, height &2", poControl:Parent:RectangleToScreen(poControl:Bounds):Y, poControl:Height).
+    END METHOD.
+
+    /* The app writes the text of disabled ones itself */
+    @Test.
+    METHOD PUBLIC VOID KeepsTheTextOfDisabledButtonsInPlace():
+        DEFINE VARIABLE cNames  AS CHARACTER NO-UNDO INITIAL "page-1,page-2,page-3,page-4,export".
+        DEFINE VARIABLE cPlace  AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE oButton AS Button    NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER   NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        DO i = 1 TO NUM-ENTRIES(cNames):
+            ASSIGN
+                oButton         = CAST(Windows:FindControl(oForm, ENTRY(i, cNames)), Button)
+                oButton:Enabled = TRUE
+                cPlace          = FindInk(oButton)
+                oButton:Enabled = FALSE.
+            Assert:Equals(ENTRY(i, cNames) + cPlace, ENTRY(i, cNames) + FindInk(oButton)).
+        END.
+    END METHOD.
+
+    /* Where the text is, in pixels inside the border */
+    METHOD PRIVATE CHARACTER FindInk ( INPUT poButton AS Button ):
+        DEFINE VARIABLE oPicture AS System.Drawing.Bitmap NO-UNDO.
+        DEFINE VARIABLE iBack    AS INTEGER NO-UNDO.
+        DEFINE VARIABLE iLeft    AS INTEGER NO-UNDO INITIAL 999.
+        DEFINE VARIABLE iRight   AS INTEGER NO-UNDO.
+        DEFINE VARIABLE iTop     AS INTEGER NO-UNDO INITIAL 999.
+        DEFINE VARIABLE iBottom  AS INTEGER NO-UNDO.
+        DEFINE VARIABLE iX       AS INTEGER NO-UNDO.
+        DEFINE VARIABLE iY       AS INTEGER NO-UNDO.
+        oPicture = NEW System.Drawing.Bitmap(poButton:Width, poButton:Height).
+        poButton:DrawToBitmap(oPicture, NEW System.Drawing.Rectangle(0, 0, poButton:Width, poButton:Height)).
+        iBack = oPicture:GetPixel(3, 3):ToArgb().
+        DO iY = 3 TO poButton:Height - 4:
+            DO iX = 3 TO poButton:Width - 4:
+                IF oPicture:GetPixel(iX, iY):ToArgb() NE iBack THEN
+                    ASSIGN
+                        iLeft   = MINIMUM(iLeft, iX)
+                        iRight  = MAXIMUM(iRight, iX)
+                        iTop    = MINIMUM(iTop, iY)
+                        iBottom = MAXIMUM(iBottom, iY).
+            END.
+        END.
+        oPicture:Dispose().
+        RETURN SUBSTITUTE(" from &1,&2 to &3,&4", iLeft, iTop, iRight, iBottom).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID ShowsOnlyTheTable():
         AnswerStats("a:9:0:0:0,b:0:0:0:0:x").
         Windows:PressIn(oForm, "table-only").
@@ -587,6 +709,7 @@ CLASS MonitorWindowTest:
         AnswerStats(SUBSTRING(cTables, 2)).
         /* The narrowest it goes */
         oForm:Width = 420.
+        Windows:FindControl(oForm, "search"):Text = "t".
         Assert:IsTrue(IsVisible("page-sizes") AND IsVisible("page-1") AND IsVisible("page-4")).
         Assert:IsTrue(Windows:FindControl(oForm, "footer"):Right LE Windows:FindControl(oForm, "page-1"):Parent:Left).
         CAST(Windows:FindControl(oForm, "options"), CheckBox):Checked = TRUE.

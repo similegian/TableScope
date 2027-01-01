@@ -25,6 +25,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oRestarted     AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oNotCounted    AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oSearch        AS TextBox          NO-UNDO.
+    DEFINE PRIVATE VARIABLE oClearSearch   AS Button           NO-UNDO.
     DEFINE PRIVATE VARIABLE oSessions      AS ComboBox         NO-UNDO.
     DEFINE PRIVATE VARIABLE oWindows       AS ComboBox         NO-UNDO.
     DEFINE PRIVATE VARIABLE oHideInactive  AS CheckBox         NO-UNDO.
@@ -467,6 +468,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     METHOD PRIVATE TableLayoutPanel CreateControls():
 
         DEFINE VARIABLE oBar     AS TableLayoutPanel NO-UNDO.
+        DEFINE VARIABLE oSearchBox AS TableLayoutPanel NO-UNDO.
         DEFINE VARIABLE oButtons AS FlowLayoutPanel NO-UNDO.
         DEFINE VARIABLE oLabel   AS Label           NO-UNDO.
         DEFINE VARIABLE oRefresh AS Button          NO-UNDO.
@@ -480,24 +482,35 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oBar:Height                  = 40
             oBar:ColumnCount             = 4
             oBar:Tag                     = BOX("bar")
-            oBar:Padding                 = NEW Padding(6, 5, 1, 4)
+            oBar:Padding                 = NEW Padding(6, 7, 1, 4)
             oButtons                     = oTheme:CreateStack(TRUE, "bar")
             oLabel                       = oTheme:CreateLabel("&Filter", "text")
             oLabel:UseMnemonic           = TRUE
-            oLabel:Margin                = NEW Padding(0, 7, 4, 0)
+            oLabel:Name                  = "search-label"
+            oLabel:TextAlign             = System.Drawing.ContentAlignment:MiddleLeft
+            oLabel:Margin                = NEW Padding(0, 0, 4, 0)
             oSearch                      = NEW TextBox()
             oSearch:Name                 = "search"
             oSearch:AccessibleName       = "Filter tables"
             oSearch:Font                 = oTheme:TextFont
-            oSearch:BorderStyle          = BorderStyle:FixedSingle
+            oSearch:BorderStyle          = BorderStyle:None
             oSearch:Tag                  = BOX("input")
             oSearch:Dock                 = DockStyle:Fill
-            oSearch:Margin               = NEW Padding(0, 3, 5, 2)
+            /* In the middle of the height. .NET does not centre it */
+            oSearch:Margin               = NEW Padding(3, 2, 1, 0)
+            oClearSearch                 = CreateClearButton()
+            /* Looks like one field with the button in it */
+            oSearchBox                   = NEW TableLayoutPanel()
+            oSearchBox:ColumnCount       = 2
+            oSearchBox:BorderStyle       = BorderStyle:FixedSingle
+            oSearchBox:Tag               = BOX("input")
+            oSearchBox:Dock              = DockStyle:Top
+            oSearchBox:Margin            = NEW Padding(0, 0, 5, 0)
             oSessions                    = oTheme:CreateList("sessions", "Session", 200)
             /* The open list has room for user names and addresses */
             oSessions:DropDownWidth      = 280
-            oSessions:Dock               = DockStyle:Fill
-            oSessions:Margin             = NEW Padding(0, 2, 5, 2)
+            oSessions:Dock               = DockStyle:Top
+            oSessions:Margin             = NEW Padding(0, 0, 5, 0)
             oWindows                     = oTheme:CreateList("windows", "Comparison window", 150)
             oIntervals                   = oTheme:CreateList("intervals", "Auto-refresh interval", 130)
             oHideInactive                = NEW CheckBox()
@@ -505,7 +518,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oHideInactive:Text           = "Hide &inactive"
             oHideInactive:AutoSize       = TRUE
             oHideInactive:Tag            = BOX("text")
-            oHideInactive:Margin         = NEW Padding(0, 6, 12, 0)
+            oHideInactive:Margin         = NEW Padding(0, 2, 12, 2)
             oRefresh                     = oTheme:CreateIconButton(59180, "Refresh (F5)", "refresh", "primary")
             oReset                       = CreateResetButton("reset")
             oExport                      = oTheme:CreateIconButton(59542, "Export as CSV", "export", "secondary")
@@ -518,9 +531,13 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oKeepOnTop:Text              = "&Keep on top"
             oKeepOnTop:AutoSize          = TRUE
             oKeepOnTop:Tag               = BOX("text")
-            oKeepOnTop:Margin            = NEW Padding(0, 6, 12, 0)
+            oKeepOnTop:Margin            = NEW Padding(0, 2, 12, 2)
             oThresholds                  = oTheme:CreateButton("T&hresholds...", "thresholds", "secondary")
-            oThresholds:Padding          = NEW Padding(2)
+            oThresholds:Padding          = NEW Padding(2, 0, 2, 0)
+            /* As high as the lists beside it */
+            oThresholds:Margin           = NEW Padding(0, 2, 6, 2)
+            oThresholds:MinimumSize      = NEW System.Drawing.Size(80, oWindows:PreferredHeight)
+            oThresholds:MaximumSize      = NEW System.Drawing.Size(1000, oWindows:PreferredHeight)
             /* A check box that looks like a button, so that screen readers say whether the options are open */
             oOptionsButton               = NEW CheckBox()
             oOptionsButton:Name          = "options"
@@ -544,7 +561,13 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oBar:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(58))).
         oBar:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
         oBar:Controls:Add(oLabel, 0, 0).
-        oBar:Controls:Add(oSearch, 1, 0).
+        oSearchBox:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(100))).
+        oSearchBox:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
+        /* Otherwise the button would make the row higher than the field */
+        oSearchBox:RowStyles:Add(NEW RowStyle(SizeType:Percent, System.Convert:ToSingle(100))).
+        oSearchBox:Controls:Add(oSearch, 0, 0).
+        oSearchBox:Controls:Add(oClearSearch, 1, 0).
+        oBar:Controls:Add(oSearchBox, 1, 0).
         oBar:Controls:Add(oSessions, 2, 0).
         oBar:Controls:Add(oButtons, 3, 0).
         oButtons:Controls:Add(oRefresh).
@@ -556,8 +579,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oOptions:Controls:Add(oHideInactive).
         oOptions:Controls:Add(oKeepOnTop).
         oOptions:Controls:Add(oThresholds).
+        CenterInRows(oOptions).
 
         oSearch:TextChanged:Subscribe(OnInput).
+        oClearSearch:Click:Subscribe(OnInput).
         oSessions:SelectedIndexChanged:Subscribe(OnInput).
         oWindows:SelectedIndexChanged:Subscribe(OnInput).
         oIntervals:SelectedIndexChanged:Subscribe(OnInput).
@@ -569,10 +594,43 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oExport:Click:Subscribe(OnInput).
         oThresholds:Click:Subscribe(OnInput).
         oTheme:SetIcon(oOptionsButton, 59136, "Options").
-        /* By itself it would be lower than the real buttons */
         oOptionsButton:Size = NEW System.Drawing.Size(32, 28).
+        /* All as high as the list, because .NET takes its height from the font */
+        ASSIGN
+            oSearchBox:Height  = oSessions:PreferredHeight
+            oLabel:MinimumSize = NEW System.Drawing.Size(0, oSessions:PreferredHeight).
+        /* Wide enough for a text, if the font with the symbols is missing. With 0, .NET makes the row of buttons too narrow */
+        DO i = 0 TO oButtons:Controls:Count - 1:
+            ASSIGN
+                oButtons:Controls[i]:MinimumSize = NEW System.Drawing.Size(32, oSessions:PreferredHeight)
+                oButtons:Controls[i]:MaximumSize = NEW System.Drawing.Size(1000, oSessions:PreferredHeight).
+        END.
         RETURN oBar.
 
+    END METHOD.
+
+    /* .NET puts a control without an anchor in the middle of the height of its row */
+    METHOD PRIVATE VOID CenterInRows ( INPUT poStack AS FlowLayoutPanel ):
+        DEFINE VARIABLE i AS INTEGER NO-UNDO.
+        DO i = 0 TO poStack:Controls:Count - 1:
+            poStack:Controls[i]:Anchor = AnchorStyles:None.
+        END.
+    END METHOD.
+
+    /* Only there while there is a text. As in browsers, the Tab key skips it */
+    METHOD PRIVATE Button CreateClearButton():
+        DEFINE VARIABLE oButton AS Button NO-UNDO.
+        oButton = oTheme:CreateIconButton(59153, "Clear filter", "clear-search", "input").
+        ASSIGN
+            oButton:AutoSize    = FALSE
+            oButton:MinimumSize = NEW System.Drawing.Size(0, 0)
+            oButton:Size        = NEW System.Drawing.Size(22, 20)
+            oButton:Margin      = NEW Padding(0)
+            oButton:Dock        = DockStyle:Fill
+            oButton:TabStop     = FALSE
+            oButton:Visible     = FALSE.
+        oButton:FlatAppearance:BorderSize = 0.
+        RETURN oButton.
     END METHOD.
 
     METHOD PRIVATE VOID CreateSlimBar():
@@ -755,14 +813,20 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oFooterText          = oTheme:CreateLabel("", "muted")
             oFooterText:Name     = "footer"
             oFooterText:Anchor   = AnchorStyles:Left
+            oFooterText:Margin   = NEW Padding(0)
+            /* .NET makes labels higher than their text, and would write it at the top */
+            oFooterText:TextAlign = System.Drawing.ContentAlignment:MiddleLeft
             oRight               = oTheme:CreateStack(TRUE, "bar")
             oRight:Anchor        = AnchorStyles:Right
             oLabel               = oTheme:CreateLabel("Rows", "muted")
-            oLabel:Margin        = NEW Padding(0, 7, 4, 0)
+            oLabel:Name          = "page-sizes-label"
+            oLabel:TextAlign     = System.Drawing.ContentAlignment:MiddleLeft
+            oLabel:Margin        = NEW Padding(0, 0, 4, 0)
             oPageSizes           = oTheme:CreateList("page-sizes", "Rows per page", 60)
             oPageText            = oTheme:CreateLabel("", "muted")
             oPageText:Name       = "page"
-            oPageText:Margin     = NEW Padding(4, 7, 0, 0).
+            oPageText:TextAlign  = System.Drawing.ContentAlignment:MiddleLeft
+            oPageText:Margin     = NEW Padding(4, 0, 0, 0).
         oFooter:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(100))).
         oFooter:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
 
@@ -775,13 +839,15 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             ASSIGN
                 oPageButtons[i]                = oTheme:CreateButton(ENTRY(i, cTexts), "page-" + STRING(i), "secondary")
                 oPageButtons[i]:AccessibleName = ENTRY(i, cNames)
-                oPageButtons[i]:MinimumSize    = NEW System.Drawing.Size(30, 30)
+                oPageButtons[i]:MinimumSize    = NEW System.Drawing.Size(30, oPageSizes:PreferredHeight)
+                oPageButtons[i]:MaximumSize    = NEW System.Drawing.Size(1000, oPageSizes:PreferredHeight)
                 oPageButtons[i]:Margin         = NEW Padding(0, 0, 3, 0)
                 oPageButtons[i]:Padding        = NEW Padding(0).
             oPageButtons[i]:Click:Subscribe(OnInput).
             oRight:Controls:Add(oPageButtons[i]).
         END.
         oRight:Controls:Add(oPageText).
+        CenterInRows(oRight).
         oFooter:Controls:Add(oFooterText, 0, 0).
         oFooter:Controls:Add(oRight, 1, 0).
         oPageSizes:SelectedIndexChanged:Subscribe(OnInput).
@@ -827,8 +893,14 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
                 WindowOptionChanged:Publish().
             END.
             WHEN "search"        THEN DO:
+                oClearSearch:Visible = oSearch:Text NE "".
                 oMonitor:View:SetSearchTerm(oSearch:Text).
                 oMonitor:UpdateView().
+            END.
+            WHEN "clear-search"  THEN DO:
+                /* First, because the button that has the focus now will be hidden */
+                oSearch:Select().
+                oSearch:Text = "".
             END.
             WHEN "page-sizes"    THEN DO:
                 oApp:Preferences:SetPageSize(INTEGER(ENTRY(oPageSizes:SelectedIndex + 1, Preferences:PageSizes))).
