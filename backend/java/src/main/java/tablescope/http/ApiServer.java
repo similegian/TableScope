@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tablescope.api.Responses;
 
-/** The addresses, errors and CORS headers of docs/api-contract.md. */
+/** The addresses, errors and CORS headers of docs/api-contract.md. All addresses outside /api belong to the web app. */
 public final class ApiServer implements AutoCloseable {
 
     private static final Logger LOG = System.getLogger(ApiServer.class.getName());
@@ -27,16 +27,19 @@ public final class ApiServer implements AutoCloseable {
     private static final Pattern POSITIVE_INTEGER = Pattern.compile("0*[1-9][0-9]*");
 
     private final Responses responses;
+    private final AppFiles appFiles;
     private final Set<String> allowedOrigins;
     private final HttpServer server;
     private final ExecutorService threads = Executors.newFixedThreadPool(THREADS);
     private final String host;
 
     /** Starts at once. */
-    public ApiServer(String host, int port, Set<String> allowedOrigins, Responses responses) throws IOException {
+    public ApiServer(String host, int port, Set<String> allowedOrigins, Responses responses, AppFiles appFiles)
+            throws IOException {
         this.host = host;
         this.allowedOrigins = allowedOrigins;
         this.responses = responses;
+        this.appFiles = appFiles;
         this.server = HttpServer.create();
         try {
             InetSocketAddress address = new InetSocketAddress(host, port);
@@ -63,14 +66,23 @@ public final class ApiServer implements AutoCloseable {
         threads.shutdown();
     }
 
-    private record Answer(int status, String body) {
+    private record Answer(int status, String contentType, String cacheControl, byte[] body) {
+
+        static Answer json(int status, String body) {
+            return new Answer(status, "application/json", "no-store", body.getBytes(StandardCharsets.UTF_8));
+        }
+
+        /** Browsers have to ask again each time, so that a reload gives the new version of the app. */
+        static Answer file(AppFiles.AppFile file) {
+            return new Answer(200, file.contentType(), "no-cache", file.content());
+        }
 
         static Answer error(int status, String message) {
-            return new Answer(status, "{\"error\":\"" + message + "\"}");
+            return json(status, "{\"error\":\"" + message + "\"}");
         }
 
         static Answer ofDatabase(Optional<String> body) {
-            return body.map(json -> new Answer(200, json)).orElseGet(() -> error(404, "Database not found"));
+            return body.map(json -> json(200, json)).orElseGet(() -> error(404, "Database not found"));
         }
     }
 
@@ -99,14 +111,14 @@ public final class ApiServer implements AutoCloseable {
                 headers.set("Allow", "GET");
                 answer = Answer.error(405, "Method not allowed");
             }
-            byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
-            headers.set("Content-Type", "application/json");
-            headers.set("Cache-Control", "no-store");
+            headers.set("Content-Type", answer.contentType());
+            headers.set("Cache-Control", answer.cacheControl());
+            headers.set("X-Content-Type-Options", "nosniff");
             if (method.equals("HEAD")) {
                 exchange.sendResponseHeaders(answer.status(), -1);
             } else {
-                exchange.sendResponseHeaders(answer.status(), body.length);
-                exchange.getResponseBody().write(body);
+                exchange.sendResponseHeaders(answer.status(), answer.body().length);
+                exchange.getResponseBody().write(answer.body());
             }
         }
     }
@@ -115,18 +127,21 @@ public final class ApiServer implements AutoCloseable {
     private Answer get(HttpExchange exchange) {
         try {
             return route(exchange.getRequestURI().getPath(), exchange.getRequestURI().getRawQuery());
-        } catch (SQLException | RuntimeException e) {
+        } catch (SQLException | IOException | RuntimeException e) {
             LOG.log(Level.ERROR, "Could not answer " + exchange.getRequestURI(), e);
             return Answer.error(500, "Internal server error");
         }
     }
 
-    private Answer route(String path, String query) throws SQLException {
+    private Answer route(String path, String query) throws SQLException, IOException {
+        if (!path.equals("/api") && !path.startsWith("/api/")) {
+            return appFiles.read(path).map(Answer::file).orElseGet(() -> Answer.error(404, "Not found"));
+        }
         if (path.equals("/api/health")) {
-            return new Answer(200, responses.health());
+            return Answer.json(200, responses.health());
         }
         if (path.equals("/api/databases")) {
-            return new Answer(200, responses.databases());
+            return Answer.json(200, responses.databases());
         }
         Matcher matcher = DATABASE_PATH.matcher(path);
         if (!matcher.matches()) {

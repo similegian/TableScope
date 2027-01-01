@@ -5,7 +5,7 @@ reads with SQL. It is not finished: see [issue 43](https://github.com/similegian
 
 | Path, in `src/main/java/tablescope` | What is there |
 |---|---|
-| `http/` | Addresses, errors and CORS. Knows no SQL |
+| `http/` | Addresses, errors, CORS and the files of the web app. Knows no SQL |
 | `api/` | Builds the answers, with the rules that all databases share |
 | `db/DatabaseType.java` | What a type of database has to provide. `OpenEdge.java` is the first. Add others to its list |
 | `Settings.java` | Reads `tablescope.properties` |
@@ -21,10 +21,12 @@ Put these next to each other:
 - `tablescope.jar`
 - `drivers/openedge.jar`, a copy of `$DLC/java/openedge.jar` from your own OpenEdge installation. It belongs to Progress, so
   **never add it to this repository or a release.**
+- `app`, optional: a copy of the folder `frontend/angular/dist/tablescope/browser`, made by `npm run build` in `frontend/angular`.
+  Without it, the server has only the API
 - `tablescope.properties`:
 
   ```properties
-  # Only needed if the web app has another address
+  # Only needed for copies of the web app at other addresses
   allowed.origins=http://localhost:4200
 
   # sports2020 is the db_id. Use the same one as on another TableScope server to keep pins and thresholds
@@ -38,6 +40,9 @@ Put these next to each other:
 
 Then run `java -jar tablescope.jar` in that folder. The server listens on `localhost`, port 8080, unless `host` and `port` say
 otherwise. The API has no login, so think twice before changing `host`.
+
+Open <http://localhost:8080> for the web app, choose **Add server**, and enter the same address as the base URL. `127.0.0.1` instead
+of `localhost` counts as another address.
 
 The user needs only `SELECT` on `PUB."_File"`, `PUB."_TableStat"`, `PUB."_UserTableStat"`, `PUB."_Connect"` and `PUB."_DbStatus"`.
 
