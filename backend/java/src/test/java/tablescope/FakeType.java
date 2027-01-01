@@ -10,6 +10,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import tablescope.db.DatabaseType;
 import tablescope.db.Session;
 import tablescope.db.TableCounters;
@@ -27,8 +28,8 @@ public final class FakeType implements DatabaseType {
     public final Deque<Instant> nextSince = new ArrayDeque<>();
     public Runnable whileReading = () -> { };
     public SQLException failure;
-    /** Connections, in the order that they were opened. True for those still open. */
-    public final List<Boolean> open = new ArrayList<>();
+    /** Connections, in the order that they were opened. True for those still open. Threads that were given up change it too. */
+    public final List<Boolean> open = new CopyOnWriteArrayList<>();
     public boolean down;
 
     public Connection connect() throws SQLException {

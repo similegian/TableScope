@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -104,5 +107,70 @@ class DatabaseTest {
         assertThrows(DatabaseUnavailableException.class, () -> database.read(type::sessions));
         type.down = false;
         assertTrue(database.isReadable());
+    }
+
+    private final CountDownLatch answer = new CountDownLatch(1);
+
+    /** As the driver does it: nothing but an answer ends the wait. */
+    private Integer hang() {
+        while (true) {
+            try {
+                answer.await();
+                return 1;
+            } catch (InterruptedException e) {
+                // Goes on waiting
+            }
+        }
+    }
+
+    private static void waitFor(BooleanSupplier condition) throws InterruptedException {
+        for (int i = 0; i < 500 && !condition.getAsBoolean(); i++) {
+            Thread.sleep(10);
+        }
+        assertTrue(condition.getAsBoolean());
+    }
+
+    @Test
+    void goesOnWithANewConnectionIfAReadHangs() throws Exception {
+        Database impatient = new Database("sports2020", "Sports", type, type::connect, Duration.ofMillis(300));
+        assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+        impatient.read(type::sessions);
+        assertEquals(List.of(true, true), type.open);
+
+        answer.countDown();
+        waitFor(() -> type.open.equals(List.of(false, true)));
+        impatient.read(type::sessions);
+        assertEquals(List.of(false, true), type.open);
+    }
+
+    /** Otherwise clients that ask again and again would use up the sessions of the database. */
+    @Test
+    void opensNoMoreConnectionsIfTooManyHang() throws Exception {
+        Database impatient = new Database("sports2020", "Sports", type, type::connect, Duration.ofMillis(300));
+        for (int i = 0; i < Database.MAX_HANGING + 2; i++) {
+            assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+        }
+        assertEquals(Database.MAX_HANGING, type.open.size());
+        assertFalse(impatient.isReadable());
+
+        answer.countDown();
+        waitFor(impatient::isReadable);
+    }
+
+    @Test
+    void theNextRequestGetsItsTurnWhenAReadIsGivenUp() throws Exception {
+        Database patient = new Database("sports2020", "Sports", type, type::connect, Duration.ofSeconds(1));
+        CountDownLatch started = new CountDownLatch(1);
+        Thread first = new Thread(() -> assertThrows(DatabaseUnavailableException.class, () -> patient.read(connection -> {
+            started.countDown();
+            return hang();
+        })));
+        first.start();
+        started.await();
+        // So that the time limit of the first ends well before that of the second
+        Thread.sleep(500);
+        patient.read(type::sessions);
+        first.join();
+        answer.countDown();
     }
 }
