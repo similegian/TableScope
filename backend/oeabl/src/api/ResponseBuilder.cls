@@ -380,7 +380,14 @@ CLASS api.ResponseBuilder:
         ( INPUT phIndexes AS HANDLE,
           INPUT plNames   AS LOGICAL ):
 
-        DEFINE VARIABLE oIndex  AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oIndex   AS JsonObject NO-UNDO.
+        DEFINE VARIABLE hFile    AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hName    AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hPrimary AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hUnique  AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hList    AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hReads   AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hCounted AS HANDLE     NO-UNDO.
         DEFINE VARIABLE oFields AS JsonArray  NO-UNDO.
         DEFINE VARIABLE hIndex  AS HANDLE     NO-UNDO.
         DEFINE VARIABLE hQuery  AS HANDLE     NO-UNDO.
@@ -396,16 +403,26 @@ CLASS api.ResponseBuilder:
         hQuery:QUERY-PREPARE("FOR EACH ttIndex NO-LOCK").
         hQuery:QUERY-OPEN().
 
+        /* Looking them up by name for each index takes a while with thousands of them */
+        ASSIGN
+            hFile    = hIndex:BUFFER-FIELD("file_recid")
+            hName    = hIndex:BUFFER-FIELD("index_name")
+            hPrimary = hIndex:BUFFER-FIELD("is_primary")
+            hUnique  = hIndex:BUFFER-FIELD("is_unique")
+            hList    = hIndex:BUFFER-FIELD("field_list")
+            hReads   = hIndex:BUFFER-FIELD("reads")
+            hCounted = hIndex:BUFFER-FIELD("counted").
+
         DO WHILE hQuery:GET-NEXT():
             oIndex = NEW JsonObject().
-            oIndex:Add("index_name", hIndex:BUFFER-FIELD("index_name"):BUFFER-VALUE).
+            oIndex:Add("index_name", hName:BUFFER-VALUE).
             IF plNames THEN DO:
                 /* Optional: primary, unique and fields - omit if false or none */
-                IF hIndex:BUFFER-FIELD("is_primary"):BUFFER-VALUE THEN
+                IF hPrimary:BUFFER-VALUE THEN
                     oIndex:Add("primary", TRUE).
-                IF hIndex:BUFFER-FIELD("is_unique"):BUFFER-VALUE THEN
+                IF hUnique:BUFFER-VALUE THEN
                     oIndex:Add("unique", TRUE).
-                cFields = hIndex:BUFFER-FIELD("field_list"):BUFFER-VALUE.
+                cFields = hList:BUFFER-VALUE.
                 IF cFields NE "" THEN DO:
                     oFields = NEW JsonArray().
                     DO i = 1 TO NUM-ENTRIES(cFields, CHR(1)):
@@ -415,12 +432,12 @@ CLASS api.ResponseBuilder:
                 END.
             END.
             ELSE DO:
-                oIndex:Add("reads", hIndex:BUFFER-FIELD("reads"):BUFFER-VALUE).
-                IF NOT hIndex:BUFFER-FIELD("counted"):BUFFER-VALUE THEN
+                oIndex:Add("reads", hReads:BUFFER-VALUE).
+                IF NOT hCounted:BUFFER-VALUE THEN
                     oIndex:Add("counted", FALSE).
             END.
 
-            rFile = hIndex:BUFFER-FIELD("file_recid"):BUFFER-VALUE.
+            rFile = hFile:BUFFER-VALUE.
             FIND ttIndexes WHERE ttIndexes.file_recid = rFile NO-ERROR.
             IF NOT AVAILABLE ttIndexes THEN DO:
                 CREATE ttIndexes.

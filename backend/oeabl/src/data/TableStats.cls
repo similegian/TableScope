@@ -288,6 +288,10 @@ CLASS data.TableStats:
 
         DEFINE VARIABLE hBuffer AS HANDLE NO-UNDO.
         DEFINE VARIABLE hQuery  AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hIndex  AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hSeq    AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hField  AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hName   AS HANDLE NO-UNDO.
 
         LoadIndexes(pcDbLogicalName).
 
@@ -297,12 +301,16 @@ CLASS data.TableStats:
         hQuery:SET-BUFFERS(hBuffer).
         hQuery:QUERY-PREPARE("FOR EACH _Index-Field NO-LOCK").
         hQuery:QUERY-OPEN().
+        ASSIGN
+            hIndex = hBuffer:BUFFER-FIELD("_Index-recid")
+            hSeq   = hBuffer:BUFFER-FIELD("_Index-Seq")
+            hField = hBuffer:BUFFER-FIELD("_Field-recid").
         DO WHILE hQuery:GET-NEXT():
             CREATE ttIndexField.
             ASSIGN
-                ttIndexField.index_recid = hBuffer:BUFFER-FIELD("_Index-recid"):BUFFER-VALUE
-                ttIndexField.seq         = hBuffer:BUFFER-FIELD("_Index-Seq"):BUFFER-VALUE
-                ttIndexField.field_recid = hBuffer:BUFFER-FIELD("_Field-recid"):BUFFER-VALUE.
+                ttIndexField.index_recid = hIndex:BUFFER-VALUE
+                ttIndexField.seq         = hSeq:BUFFER-VALUE
+                ttIndexField.field_recid = hField:BUFFER-VALUE.
         END.
         hQuery:QUERY-CLOSE().
         DELETE OBJECT hQuery.
@@ -314,11 +322,12 @@ CLASS data.TableStats:
         hQuery:SET-BUFFERS(hBuffer).
         hQuery:QUERY-PREPARE("FOR EACH _Field FIELDS (_Field-Name) NO-LOCK").
         hQuery:QUERY-OPEN().
+        hName = hBuffer:BUFFER-FIELD("_Field-Name").
         DO WHILE hQuery:GET-NEXT():
             CREATE ttField.
             ASSIGN
                 ttField.field_recid = hBuffer:RECID
-                ttField.field_name  = hBuffer:BUFFER-FIELD("_Field-Name"):BUFFER-VALUE.
+                ttField.field_name  = hName:BUFFER-VALUE.
         END.
 
         FOR EACH ttIndexField,
@@ -406,6 +415,10 @@ CLASS data.TableStats:
 
         DEFINE VARIABLE hIndexBuffer AS HANDLE NO-UNDO.
         DEFINE VARIABLE hQuery       AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hFile        AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hNum         AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hName        AS HANDLE NO-UNDO.
+        DEFINE VARIABLE hUnique      AS HANDLE NO-UNDO.
         DEFINE VARIABLE rFile        AS RECID  NO-UNDO.
 
         EMPTY TEMP-TABLE ttIndex.
@@ -416,17 +429,24 @@ CLASS data.TableStats:
         hQuery:QUERY-PREPARE("FOR EACH _Index NO-LOCK").
         hQuery:QUERY-OPEN().
 
+        /* Looking them up by name for each index takes longer than reading the indexes */
+        ASSIGN
+            hFile   = hIndexBuffer:BUFFER-FIELD("_File-recid")
+            hNum    = hIndexBuffer:BUFFER-FIELD("_Idx-num")
+            hName   = hIndexBuffer:BUFFER-FIELD("_Index-Name")
+            hUnique = hIndexBuffer:BUFFER-FIELD("_Unique").
+
         DO WHILE hQuery:GET-NEXT():
-            rFile = hIndexBuffer:BUFFER-FIELD("_File-recid"):BUFFER-VALUE.
+            rFile = hFile:BUFFER-VALUE.
             FIND ttTableStats WHERE ttTableStats.file_recid = rFile NO-ERROR.
             IF NOT AVAILABLE ttTableStats THEN NEXT.
             CREATE ttIndex.
             ASSIGN
                 ttIndex.file_recid  = rFile
                 ttIndex.index_recid = hIndexBuffer:RECID
-                ttIndex.index_num   = hIndexBuffer:BUFFER-FIELD("_Idx-num"):BUFFER-VALUE
-                ttIndex.index_name  = hIndexBuffer:BUFFER-FIELD("_Index-Name"):BUFFER-VALUE
-                ttIndex.is_unique   = hIndexBuffer:BUFFER-FIELD("_Unique"):BUFFER-VALUE
+                ttIndex.index_num   = hNum:BUFFER-VALUE
+                ttIndex.index_name  = hName:BUFFER-VALUE
+                ttIndex.is_unique   = hUnique:BUFFER-VALUE
                 ttIndex.is_primary  = ttIndex.index_recid EQ ttTableStats.prime_recid.
         END.
 
@@ -454,6 +474,8 @@ CLASS data.TableStats:
           INPUT pcWhere      AS CHARACTER ):
 
         DEFINE VARIABLE hQuery    AS HANDLE  NO-UNDO.
+        DEFINE VARIABLE hNum      AS HANDLE  NO-UNDO.
+        DEFINE VARIABLE hReads    AS HANDLE  NO-UNDO.
         DEFINE VARIABLE iIndexNum AS INTEGER NO-UNDO.
 
         CREATE QUERY hQuery.
@@ -461,13 +483,17 @@ CLASS data.TableStats:
         hQuery:QUERY-PREPARE(SUBSTITUTE("FOR EACH &1 NO-LOCK &2", phStatBuffer:NAME, pcWhere)).
         hQuery:QUERY-OPEN().
 
+        ASSIGN
+            hNum   = phStatBuffer:BUFFER-FIELD(pcNumField)
+            hReads = phStatBuffer:BUFFER-FIELD(pcReadField).
+
         DO WHILE hQuery:GET-NEXT():
-            iIndexNum = phStatBuffer:BUFFER-FIELD(pcNumField):BUFFER-VALUE.
+            iIndexNum = hNum:BUFFER-VALUE.
             FIND ttIndex WHERE ttIndex.index_num = iIndexNum NO-ERROR.
             IF AVAILABLE ttIndex AND NOT ttIndex.counted THEN
                 ASSIGN
                     ttIndex.counted = TRUE
-                    ttIndex.reads   = phStatBuffer:BUFFER-FIELD(pcReadField):BUFFER-VALUE.
+                    ttIndex.reads   = hReads:BUFFER-VALUE.
         END.
 
         FINALLY:
