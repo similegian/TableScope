@@ -236,7 +236,7 @@ describe('MonitorPageComponent', () => {
 
       expect(indexRows()).toEqual([
         ['Name', '40', 'Name, CustNum'],
-        ['CustNum (pu), primary, unique', '3', 'CustNum']
+        ['CustNum (pu)primary, uniqueprimary, unique', '3', 'CustNum']
       ]);
       expect(find('button[aria-label="Indexes of customer"]').getAttribute('aria-expanded')).toBe('true');
       expect(server.indexListCount).toBe(1);
@@ -252,7 +252,7 @@ describe('MonitorPageComponent', () => {
       await switchOn();
       await expand('customer');
 
-      expect(indexRows().map((row) => row[0])).toEqual(['Name (u), unique', 'CustNum (p), primary']);
+      expect(indexRows().map((row) => row[0])).toEqual(['Name (u)uniqueunique', 'CustNum (p)primaryprimary']);
     });
 
     it('is remembered', async () => {

@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 
 import { FormatTableCellPipe } from '../../shared/pipes/format-table-cell.pipe';
 import type { IndexDisplayRow, IndexSection } from './monitor-table.types';
@@ -27,8 +27,13 @@ import type { IndexDisplayRow, IndexSection } from './monitor-table.types';
                 <th scope="row">
                   {{ index.index_name }}
                   @if (mark(index); as mark) {
-                    &ngsp;<span aria-hidden="true" [title]="mark.meaning">({{ mark.letters }})</span
-                    ><span class="sr-only">, {{ mark.meaning }}</span>
+                    <!-- A button, so that the keyboard reaches the tooltip too. Screen readers get the words instead of the letters -->
+                    <span class="index-mark" [class.index-mark--dismissed]="tooltipDismissed()" (mouseenter)="tooltipDismissed.set(false)">
+                      <button type="button" class="index-mark__button" (focus)="tooltipDismissed.set(false)">
+                        <span aria-hidden="true">({{ mark.letters }})</span><span class="sr-only">{{ mark.meaning }}</span>
+                      </button>
+                      <span class="index-mark__tooltip" aria-hidden="true">{{ mark.meaning }}</span>
+                    </span>
                   }
                 </th>
                 @if (index.counted === false) {
@@ -51,12 +56,16 @@ import type { IndexDisplayRow, IndexSection } from './monitor-table.types';
     </td>
   `,
   host: {
-    class: 'activity-table__indexes'
+    class: 'activity-table__indexes',
+    '(document:keydown.escape)': 'tooltipDismissed.set(true)'
   }
 })
 export class IndexRowsComponent {
   readonly tableName = input.required<string>();
   readonly section = input.required<IndexSection>();
+
+  // Escape closes a tooltip, until the pointer or the focus comes to a mark again
+  protected readonly tooltipDismissed = signal(false);
 
   protected mark({ primary, unique }: IndexDisplayRow): { letters: string; meaning: string } | null {
     const kinds = [...(primary ? ['primary'] : []), ...(unique ? ['unique'] : [])];

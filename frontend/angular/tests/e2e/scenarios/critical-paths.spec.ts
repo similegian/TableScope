@@ -622,6 +622,21 @@ test('index activity shows which indexes were read, and is remembered', async ({
   await expect(indexes.getByRole('rowheader')).toHaveText([/Name/u, /CustNum/u, /Comments/u]);
   await expect(indexes.getByRole('row', { name: /Comments/u })).toContainText('not counted');
 
+  // The mark is spelled out for the pointer and for the keyboard, and Escape closes the tooltip
+  const mark = indexes.getByRole('button', { name: 'primary, unique' });
+  const tooltip = indexes.locator('.index-mark__tooltip');
+  await expect(tooltip).toBeHidden();
+  await mark.hover();
+  await expect(tooltip).toBeVisible();
+  await tooltip.hover();
+  await expect(tooltip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  await mark.focus();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
   await page.getByRole('checkbox', { name: 'Hide inactive' }).check();
   await expect(indexes.getByRole('rowheader')).toHaveCount(2);
   await expect(page.getByText('does not count 1 of the indexes')).toBeVisible();

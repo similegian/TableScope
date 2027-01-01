@@ -452,6 +452,52 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* The tooltip is beside the mark, where the table cannot cut it off, and touches it, so that the pointer can move onto it */
+.index-mark {
+  position: relative;
+  display: inline-block;
+  margin-left: 0.25rem;
+}
+
+.index-mark__button {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+}
+
+.index-mark__button:hover:not(:disabled) {
+  background: transparent;
+}
+
+.index-mark__tooltip {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  padding: 0.125rem 0.375rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.125rem;
+  background: var(--surface-color);
+  color: var(--text-color);
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.index-mark:hover .index-mark__tooltip,
+.index-mark__button:focus + .index-mark__tooltip {
+  visibility: visible;
+}
+
+.index-mark--dismissed .index-mark__tooltip {
+  visibility: hidden !important;
+}
+
 .index-table__not-counted {
   color: var(--muted-color);
   font-style: italic;
