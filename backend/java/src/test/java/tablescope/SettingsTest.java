@@ -77,7 +77,7 @@ class SettingsTest {
     @Test
     void unknownTypeNamesTheKnownOnes() {
         String message = error(VALID.replace("=openedge", "=oracle"));
-        assertTrue(message.contains("oracle") && message.contains("Known: openedge"), message);
+        assertTrue(message.contains("oracle") && message.contains("Known: openedge, postgresql"), message);
     }
 
     @ParameterizedTest

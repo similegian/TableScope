@@ -15,7 +15,7 @@ import java.util.TreeMap;
 public interface DatabaseType {
 
     /** By the name that the user writes in the settings. */
-    Map<String, DatabaseType> ALL = new TreeMap<>(Map.of("openedge", new OpenEdge()));
+    Map<String, DatabaseType> ALL = new TreeMap<>(Map.of("openedge", new OpenEdge(), "postgresql", new PostgreSql()));
 
     static Optional<DatabaseType> named(String name) {
         return Optional.ofNullable(ALL.get(name));
@@ -25,7 +25,7 @@ public interface DatabaseType {
         return String.join(", ", ALL.keySet());
     }
 
-    /** As in the API: the product, and the kind of database in the words of that product. */
+    /** As in the API: the product, and the kind of database in the words of that product, or null if it has none. */
     String platform();
 
     String kind();
