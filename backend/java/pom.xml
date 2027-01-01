@@ -5,7 +5,7 @@
 
   <groupId>io.github.similegian</groupId>
   <artifactId>tablescope</artifactId>
-  <!-- Not part of a release yet -->
+  <!-- Not used. A release has the version in frontend/angular/package.json -->
   <version>0-SNAPSHOT</version>
 
   <properties>

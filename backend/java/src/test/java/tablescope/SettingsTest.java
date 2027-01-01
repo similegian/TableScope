@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -34,6 +35,15 @@ class SettingsTest {
 
     private static String error(String text) {
         return assertThrows(SettingsException.class, () -> parse(text)).getMessage();
+    }
+
+    /** Users start from this file, which is in the release. */
+    @Test
+    void readsTheExample() {
+        Settings settings = Settings.read(Path.of("tablescope.example.properties"),
+                Map.of("SPORTS2020_PASSWORD", "one", "SHOP_PASSWORD", "two"));
+        assertEquals("localhost", settings.host());
+        assertEquals(List.of("shop", "sports2020"), settings.databases().stream().map(DatabaseSettings::id).toList());
     }
 
     @Test
