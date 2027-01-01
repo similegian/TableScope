@@ -49,6 +49,10 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
             Restore().
     END METHOD.
 
+    METHOD PUBLIC VOID Close():
+        NextStep().
+    END METHOD.
+
     /* Stops waiting for a server */
     METHOD PUBLIC VOID ShowServers():
         NextStep().

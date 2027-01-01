@@ -46,6 +46,17 @@ CLASS ApiSourceTest IMPLEMENTS IReplyHandler:
         Assert:IsTrue(cAsked BEGINS "GET /base/api/health HTTP").
     END METHOD.
 
+    /* The build runs this class with and without UTF-8 */
+    @Test.
+    METHOD PUBLIC VOID ReadsAccentsInEveryCodePage():
+        DEFINE VARIABLE cName AS CHARACTER NO-UNDO.
+        cName = "Caf" + CHR(233, SESSION:CPINTERNAL, "ISO8859-1").
+        oSource:Send(NEW Request("health", ?, ?, 1), THIS-OBJECT).
+        Answer("200 OK", '~{"label":"' + cName + '"~}').
+        Assert:Equals("ok", oReply:Outcome).
+        Assert:Equals(cName, oReply:Body:GetCharacter("label")).
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID AsksForOneSession():
         oSource:Send(NEW Request("stats", "sales", 12, 1), THIS-OBJECT).
@@ -110,7 +121,7 @@ CLASS ApiSourceTest IMPLEMENTS IReplyHandler:
         END.
         oWriter = NEW System.IO.StreamWriter(oClient:GetStream()).
         oWriter:Write("HTTP/1.1 " + pcStatus + cEnd + "Content-Type: application/json" + cEnd + "Connection: close" + cEnd
-            + "Content-Length: " + STRING(LENGTH(pcBody, "RAW")) + cEnd + cEnd + pcBody).
+            + "Content-Length: " + STRING(System.Text.Encoding:UTF8:GetByteCount(pcBody)) + cEnd + cEnd + pcBody).
         oWriter:Flush().
         oClient:Close().
         WaitForReply().

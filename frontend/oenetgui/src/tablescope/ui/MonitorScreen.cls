@@ -1,6 +1,7 @@
 /* The activity of the tables of the chosen database */
 
 USING Progress.Json.ObjectModel.JsonArray.
+USING System.Reflection.BindingFlags.
 USING System.Windows.Forms.*.
 USING tablescope.*.
 USING tablescope.Formatter.
@@ -32,6 +33,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oTotals        AS TableLayoutPanel NO-UNDO.
     DEFINE PRIVATE VARIABLE oTotalLabels   AS Label            NO-UNDO EXTENT 4.
     DEFINE PRIVATE VARIABLE oGrid          AS DataGridView     NO-UNDO.
+    DEFINE PRIVATE VARIABLE lPaintsBoxes   AS LOGICAL          NO-UNDO.
     DEFINE PRIVATE VARIABLE oEmpty         AS Label            NO-UNDO.
     DEFINE PRIVATE VARIABLE oFooter        AS TableLayoutPanel NO-UNDO.
     DEFINE PRIVATE VARIABLE oFooterText    AS Label            NO-UNDO.
@@ -191,6 +193,12 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oStyle:SelectionForeColor = oTheme:GetColor("text").
         DO i = 2 TO 6:
             oGrid:Columns[i]:DefaultCellStyle:ForeColor = oTheme:GetColor(ENTRY(i + 1, ColumnNames)).
+        END.
+        /* .NET calls it for every cell, so only the theme that needs it has it */
+        IF oTheme:IsDark NE lPaintsBoxes THEN DO:
+            lPaintsBoxes = oTheme:IsDark.
+            IF lPaintsBoxes THEN oGrid:CellPainting:Subscribe(OnCellPainting).
+            ELSE oGrid:CellPainting:Unsubscribe(OnCellPainting).
         END.
         iShownVersion = ?.
         UpdateScreen().
@@ -713,8 +721,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
 
         oGrid:ColumnHeaderMouseClick:Subscribe(OnHeaderClick).
         oGrid:CellClick:Subscribe(OnCellClick).
-        oGrid:CellPainting:Subscribe(OnCellPainting).
         oGrid:KeyDown:Subscribe(OnGridKey).
+        /* Otherwise the rows appear one by one in a slow session. .NET does not let others set it directly */
+        oGrid:GetType():GetProperty("DoubleBuffered",
+            CAST(Progress.Util.EnumHelper:Or(BindingFlags:Instance, BindingFlags:NonPublic), BindingFlags)):SetValue(oGrid, BOX(TRUE)).
 
     END METHOD.
 
@@ -893,8 +903,9 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         END CATCH.
     END METHOD.
 
+    /* The tick boxes of .NET are always light */
     METHOD PRIVATE VOID OnCellPainting ( INPUT poSender AS System.Object, INPUT poArgs AS DataGridViewCellPaintingEventArgs ):
-        IF poArgs:ColumnIndex NE 0 OR poArgs:RowIndex LT 0 OR NOT oTheme:IsDark THEN RETURN.
+        IF poArgs:ColumnIndex NE 0 OR poArgs:RowIndex LT 0 THEN RETURN.
         poArgs:PaintBackground(poArgs:CellBounds, TRUE).
         oTheme:PaintBox(poArgs:Graphics, poArgs:CellBounds, VALID-OBJECT(poArgs:Value) AND LOGICAL(UNBOX(poArgs:Value))).
         poArgs:Handled = TRUE.

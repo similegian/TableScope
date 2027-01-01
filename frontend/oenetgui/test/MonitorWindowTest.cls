@@ -44,6 +44,48 @@ CLASS MonitorWindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID DoesNothingAfterClosing():
+        oApp:Monitor:Refresh().
+        oForm:Dispose().
+        oServer:Answer("sessions", "~{'sessions':[]~}").
+        Assert:Equals(1, oServer:CountAsked("stats")).
+        AnswerStats("customer:1:0:0:0").
+        Assert:IsFalse(oApp:Monitor:HasData).
+    END METHOD.
+
+    /* Without it, the rows appear one by one in a slow session */
+    @Test.
+    METHOD PUBLIC VOID ShowsAllRowsAtOnce():
+        Assert:IsTrue(LOGICAL(UNBOX(oGrid:GetType():GetProperty("DoubleBuffered",
+            CAST(Progress.Util.EnumHelper:Or(System.Reflection.BindingFlags:Instance, System.Reflection.BindingFlags:NonPublic),
+                System.Reflection.BindingFlags)):GetValue(oGrid)))).
+    END METHOD.
+
+    /* Only the dark theme draws them itself */
+    @Test.
+    METHOD PUBLIC VOID DrawsTickBoxesForTheTheme():
+        DEFINE VARIABLE cLight AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cDark  AS CHARACTER NO-UNDO.
+        AnswerStats("customer:1:0:0:0").
+        cLight = GetBoxColor().
+        Windows:PressIn(oForm, "theme").
+        cDark = GetBoxColor().
+        Windows:PressIn(oForm, "theme").
+        Assert:NotEqual(cLight, cDark).
+        Assert:Equals(cLight, GetBoxColor()).
+    END METHOD.
+
+    /* In the middle of the empty tick box in the first row */
+    METHOD PRIVATE CHARACTER GetBoxColor():
+        DEFINE VARIABLE oPicture AS System.Drawing.Bitmap    NO-UNDO.
+        DEFINE VARIABLE oCell    AS System.Drawing.Rectangle NO-UNDO.
+        oPicture = NEW System.Drawing.Bitmap(oGrid:Width, oGrid:Height).
+        oGrid:DrawToBitmap(oPicture, NEW System.Drawing.Rectangle(0, 0, oGrid:Width, oGrid:Height)).
+        oCell = oGrid:GetCellDisplayRectangle(0, 0, FALSE).
+        RETURN oPicture:GetPixel(oCell:X + INTEGER(TRUNCATE(oCell:Width / 2, 0)), oCell:Y + INTEGER(TRUNCATE(oCell:Height / 2, 0))):ToString().
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID ShowsTheActivity():
         Assert:Equals("...", GetText("total-reads")).
         Assert:IsFalse(Windows:FindControl(oForm, "export"):Enabled).

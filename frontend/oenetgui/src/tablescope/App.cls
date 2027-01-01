@@ -45,4 +45,10 @@ CLASS tablescope.App:
                                         THIS-OBJECT:Marks, poFinder).
     END CONSTRUCTOR.
 
+    /* The session may go on without the app, so replies that are still to come must not do anything */
+    METHOD PUBLIC VOID Close():
+        THIS-OBJECT:Connector:Close().
+        THIS-OBJECT:Monitor:Close().
+    END METHOD.
+
 END CLASS.

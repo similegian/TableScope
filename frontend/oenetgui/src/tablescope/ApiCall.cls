@@ -16,6 +16,8 @@ CLASS tablescope.ApiCall:
     DEFINE PRIVATE VARIABLE oTimer   AS System.Windows.Forms.Timer NO-UNDO.
     DEFINE PRIVATE VARIABLE oRequest AS Request                    NO-UNDO.
     DEFINE PRIVATE VARIABLE oHandler AS IReplyHandler              NO-UNDO.
+    /* Made at the start, because its class may no longer be found if the app was closed meanwhile */
+    DEFINE PRIVATE VARIABLE oTimeout AS Reply                      NO-UNDO.
 
     CONSTRUCTOR PUBLIC ApiCall
         ( INPUT pcUrl       AS CHARACTER,
@@ -26,6 +28,7 @@ CLASS tablescope.ApiCall:
         ASSIGN
             oRequest = poRequest
             oHandler = poHandler
+            oTimeout = NEW Reply(poRequest, "timeout", 0)
             oClient  = NEW WebClient()
             oTimer   = NEW System.Windows.Forms.Timer().
         oClient:Encoding = System.Text.Encoding:UTF8.
@@ -52,11 +55,11 @@ CLASS tablescope.ApiCall:
         oClient:DownloadStringCompleted:Unsubscribe(OnCompleted).
 
         IF poArgs:Cancelled THEN
-            oReply = NEW Reply(oRequest, "timeout", 0).
+            oReply = oTimeout.
         ELSE IF VALID-OBJECT(poArgs:Error) THEN
             oReply = DescribeError(poArgs:Error).
         ELSE
-            oReply = ParseBody(poArgs:Result).
+            oReply = ParseBody(poArgs).
 
         oClient:Dispose().
         oHandler:HandleReply(oReply).
@@ -75,9 +78,14 @@ CLASS tablescope.ApiCall:
 
     END METHOD.
 
-    METHOD PRIVATE Reply ParseBody ( INPUT plcBody AS LONGCHAR ):
+    METHOD PRIVATE Reply ParseBody ( INPUT poArgs AS DownloadStringCompletedEventArgs ):
 
-        RETURN NEW Reply(oRequest, CAST(NEW ObjectModelParser():Parse(plcBody), JsonObject)).
+        DEFINE VARIABLE lcBody AS LONGCHAR NO-UNDO.
+
+        /* The parser only takes UTF, which the session of another app may not use */
+        FIX-CODEPAGE(lcBody) = "UTF-8".
+        lcBody = poArgs:Result.
+        RETURN NEW Reply(oRequest, CAST(NEW ObjectModelParser():Parse(lcBody), JsonObject)).
 
         CATCH oError AS Progress.Lang.Error:
             RETURN NEW Reply(oRequest, "invalid", 0).
