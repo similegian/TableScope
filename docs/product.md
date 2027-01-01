@@ -73,7 +73,7 @@ OpenEdge does not count that. So the app never calls it "index usage".
 
 - An **Index activity** toggle, off the first time and then remembered. It is only shown if the server supports it for the database.
 - Off: no index data is requested and rows cannot be expanded, so refreshes cost no more than without it.
-- On: each table row expands to its indexes: name with (p) and (u) marks, Reads, then fields. Sorted by Reads, highest first.
+- On: each table row expands to its indexes: name with a mark, (p) for primary, (u) for unique or (pu) for both, Reads, then fields. Sorted by Reads, highest first.
 - Session, window, Refresh, Reset and Hide Inactive apply to indexes as to tables.
 - With Hide Inactive on, indexes without reads are left out. A table with none left says "No index reads".
 - A table with index reads but no table activity counts as active, only while the toggle is on.
