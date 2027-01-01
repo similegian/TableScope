@@ -264,6 +264,17 @@ header,header-brand,header-text"
 
     END METHOD.
 
+    /* Next to the heading of the sorted column. Seven pixels wide and four high */
+    METHOD PUBLIC VOID PaintArrow ( INPUT poGraphics AS Graphics, INPUT piLeft AS INTEGER, INPUT piTop AS INTEGER, INPUT plDown AS LOGICAL ):
+        DEFINE VARIABLE oBrush AS SolidBrush NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER    NO-UNDO.
+        oBrush = NEW SolidBrush(GetColor("muted")).
+        DO i = 0 TO 3:
+            poGraphics:FillRectangle(oBrush, piLeft + i, piTop + (IF plDown THEN i ELSE 3 - i), 7 - 2 * i, 1).
+        END.
+        oBrush:Dispose().
+    END METHOD.
+
     /* The title bar belongs to Windows, which has to be asked for a dark one */
     METHOD PUBLIC VOID PrepareWindow ( INPUT poWindow AS Form ):
         poWindow:Load:Subscribe(OnWindowLoad).

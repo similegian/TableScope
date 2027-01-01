@@ -62,6 +62,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oExport        AS Button           NO-UNDO.
     DEFINE PRIVATE VARIABLE oSlimExport    AS Button           NO-UNDO.
 
+    /* The column with the arrow, and its direction */
+    DEFINE PRIVATE VARIABLE cSortShown     AS CHARACTER        NO-UNDO.
+    DEFINE PRIVATE VARIABLE lSortShownDown AS LOGICAL          NO-UNDO.
+
     /* What screen readers were told about the last refresh */
     DEFINE PRIVATE VARIABLE cAnnounced     AS CHARACTER        NO-UNDO.
 
@@ -132,8 +136,54 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oGrid:Font              = (IF lNarrow THEN oTheme:SmallFixedFont ELSE oTheme:FixedFont)
             oGrid:ColumnHeadersDefaultCellStyle:Font = (IF lNarrow THEN oTheme:SmallStrongFont ELSE oTheme:StrongFont)
             iShownVersion           = ?.
+        ShareWidths().
         ShowParts().
         UpdateScreen().
+    END METHOD.
+
+    /* The column with the names takes the rest. If .NET shared out all of them, some would get too little after a change of the size */
+    METHOD PRIVATE VOID ShareWidths():
+        DEFINE VARIABLE iWidth AS INTEGER NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER NO-UNDO.
+        /* The names get a bit more than two of the five others. There is always room for a scroll bar */
+        iWidth = INTEGER(TRUNCATE((oGrid:ClientSize:Width - oGrid:Columns[0]:Width - SystemInformation:VerticalScrollBarWidth) / 7.2, 0)).
+        /* No heading may be cut off, and the numbers need about as much */
+        DO i = 2 TO 6:
+            iWidth = MAXIMUM(iWidth, MeasureHeading(i) + 6).
+        END.
+        DO i = 2 TO 6:
+            /* Only the sorted one has room for the arrow, because a narrow window has too little for all */
+            oGrid:Columns[i]:Width = (IF ENTRY(i + 1, ColumnNames) NE cSortShown THEN iWidth
+                ELSE MAXIMUM(iWidth, MeasureHeading(i) + 6 + 10)).
+        END.
+    END METHOD.
+
+    METHOD PRIVATE INTEGER MeasureHeading ( INPUT piColumn AS INTEGER ):
+        RETURN TextRenderer:MeasureText(oGrid:Columns[piColumn]:HeaderText, oGrid:ColumnHeadersDefaultCellStyle:Font):Width.
+    END METHOD.
+
+    /* The arrow of .NET is far from the heading, and moves the headings without one */
+    METHOD PRIVATE VOID OnGridPaint ( INPUT poSender AS System.Object, INPUT poArgs AS PaintEventArgs ):
+        DEFINE VARIABLE oPlace  AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE iColumn AS INTEGER                  NO-UNDO.
+        iColumn = LOOKUP(cSortShown, ColumnNames) - 1.
+        IF iColumn LT 1 THEN RETURN.
+        oPlace = oGrid:GetCellDisplayRectangle(iColumn, -1, FALSE).
+        IF oPlace:Width EQ 0 THEN RETURN.
+        /* The names are on the left, the numbers on the right */
+        oTheme:PaintArrow(poArgs:Graphics,
+            (IF iColumn EQ 1 THEN oPlace:Left + MeasureHeading(iColumn) + 4 ELSE oPlace:Right - 12),
+            oPlace:Top + INTEGER(TRUNCATE(oPlace:Height / 2, 0)) - 1, lSortShownDown).
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+    END METHOD.
+
+    METHOD PRIVATE VOID OnGridResized ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
+        ShareWidths().
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
     END METHOD.
 
     METHOD PUBLIC VOID SetTableOnly ( INPUT plTableOnly AS LOGICAL ):
@@ -427,11 +477,18 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             END.
         END.
 
-        DO i = 1 TO 6:
-            oGrid:Columns[i]:HeaderCell:SortGlyphDirection = (
-                IF ENTRY(i + 1, ColumnNames) NE oApp:Monitor:View:SortColumn THEN SortOrder:None
-                ELSE IF oApp:Monitor:View:SortDescending THEN SortOrder:Descending
-                ELSE SortOrder:Ascending).
+        /* Not at every refresh, because users can change the widths */
+        IF cSortShown NE oApp:Monitor:View:SortColumn THEN DO:
+            cSortShown = oApp:Monitor:View:SortColumn.
+            DO i = 2 TO 6:
+                /* Room for the arrow */
+                oGrid:Columns[i]:HeaderCell:Style:Padding = NEW Padding(0, 0, (IF ENTRY(i + 1, ColumnNames) EQ cSortShown THEN 10 ELSE 0), 0).
+            END.
+            ShareWidths().
+        END.
+        IF lSortShownDown NE oApp:Monitor:View:SortDescending THEN DO:
+            lSortShownDown = oApp:Monitor:View:SortDescending.
+            oGrid:Invalidate().
         END.
         /* A selected row hides the colours of its severity */
         IF NOT oGrid:Focused THEN oGrid:ClearSelection().
@@ -775,10 +832,11 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
                     oColumn             = NEW DataGridViewTextBoxColumn()
                     oColumn:HeaderText  = (IF cName EQ "table_name" THEN "Table" ELSE CAPS(SUBSTRING(cName, 1, 1)) + SUBSTRING(cName, 2))
                     oColumn:ToolTipText = "Click to sort. F3 sorts by the current column."
-                    oColumn:FillWeight  = System.Convert:ToSingle(IF cName EQ "table_name" THEN 220 ELSE 100).
+                    oColumn:AutoSizeMode = (IF cName EQ "table_name" THEN DataGridViewAutoSizeColumnMode:Fill ELSE DataGridViewAutoSizeColumnMode:None).
             ASSIGN
                 oColumn:Name     = cName
-                oColumn:SortMode = DataGridViewColumnSortMode:Programmatic.
+                /* The app sorts and draws the arrow itself */
+                oColumn:SortMode = DataGridViewColumnSortMode:NotSortable.
             IF i GT 2 THEN
                 ASSIGN
                     oColumn:DefaultCellStyle:Alignment            = DataGridViewContentAlignment:MiddleRight
@@ -789,6 +847,8 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oGrid:ColumnHeaderMouseClick:Subscribe(OnHeaderClick).
         oGrid:CellClick:Subscribe(OnCellClick).
         oGrid:KeyDown:Subscribe(OnGridKey).
+        oGrid:SizeChanged:Subscribe(OnGridResized).
+        oGrid:Paint:Subscribe(OnGridPaint).
         /* Otherwise the rows appear one by one in a slow session. .NET does not let others set it directly */
         oGrid:GetType():GetProperty("DoubleBuffered",
             CAST(Progress.Util.EnumHelper:Or(BindingFlags:Instance, BindingFlags:NonPublic), BindingFlags)):SetValue(oGrid, BOX(TRUE)).

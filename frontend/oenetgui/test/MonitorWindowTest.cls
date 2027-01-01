@@ -253,7 +253,7 @@ CLASS MonitorWindowTest:
         oGrid:CurrentCell = oGrid:Rows[1]:Cells[2].
         RaiseKey(Keys:F3).
         Assert:Equals("b|5|-|-|-|5", GetRow(0)).
-        Assert:Equals("Descending", oGrid:Columns[2]:HeaderCell:SortGlyphDirection:ToString()).
+        Assert:Equals("7531", FindArrow(2)).
         RaiseKey(Keys:F3).
         Assert:Equals("a|1|9|-|-|10", GetRow(0)).
         /* The second row is b */
@@ -719,6 +719,96 @@ CLASS MonitorWindowTest:
         Windows:PressIn(oForm, "show-all").
         Windows:PressIn(oForm, "servers").
         Assert:Equals("", Windows:FindCutOff(oForm)).
+    END METHOD.
+
+    /* .NET made one column much narrower than the others when the window became narrow at once */
+    @Test.
+    METHOD PUBLIC VOID ShowsWholeHeadingsInANarrowWindow():
+        DEFINE VARIABLE cTables AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cColumns AS CHARACTER NO-UNDO INITIAL "table_name,reads,creates,updates,deletes,total".
+        DEFINE VARIABLE iWidth  AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER   NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        oForm:Width = 420.
+        Assert:Equals("", FindCutHeading()).
+        iWidth = oGrid:Columns[1]:Width.
+        oForm:Width = 900.
+        oForm:Width = 420.
+        Assert:Equals("", FindCutHeading()).
+        /* The names get the same room whatever the size was before */
+        Assert:IsTrue(ABSOLUTE(oGrid:Columns[1]:Width - iWidth) LE 2).
+        /* With a scroll bar there is less room */
+        DO i = 1 TO 60:
+            cTables = cTables + SUBSTITUTE(",t&1:&1:0:0:0", i).
+        END.
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        AnswerStats(SUBSTRING(cTables, 2)).
+        DO i = 1 TO NUM-ENTRIES(cColumns):
+            oApp:Monitor:View:ChooseSortColumn(ENTRY(i, cColumns)).
+            oApp:Monitor:UpdateView().
+            Assert:Equals("", FindCutHeading()).
+        END.
+        oForm:Width = 900.
+        Assert:Equals("", FindCutHeading()).
+    END METHOD.
+
+    /* Compares pictures of the headings, because the app draws it */
+    @Test.
+    METHOD PUBLIC VOID ShowsTheDirectionOfTheSorting():
+        AnswerStats("a:9:0:0:0,b:5:0:0:0").
+        oForm:Width = 420.
+        Assert:Equals("", FindArrow(4)).
+        oApp:Monitor:View:ChooseSortColumn("updates").
+        oApp:Monitor:UpdateView().
+        Assert:Equals("7531", FindArrow(4)).
+        oApp:Monitor:View:ChooseSortColumn("updates").
+        oApp:Monitor:UpdateView().
+        Assert:Equals("1357", FindArrow(4)).
+        Assert:Equals("", FindArrow(6)).
+    END METHOD.
+
+    /* How many pixels each line of the arrow has, at the right side of a heading. Blank without an arrow */
+    METHOD PRIVATE CHARACTER FindArrow ( INPUT piColumn AS INTEGER ):
+        DEFINE VARIABLE oPicture AS System.Drawing.Bitmap    NO-UNDO.
+        DEFINE VARIABLE oCell    AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE oMuted   AS System.Drawing.Color     NO-UNDO.
+        DEFINE VARIABLE cArrow   AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE iCount   AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE iX       AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE iY       AS INTEGER   NO-UNDO.
+        ASSIGN
+            oMuted   = NEW Theme(oApp:Preferences):GetColor("muted")
+            oPicture = NEW System.Drawing.Bitmap(oGrid:Width, oGrid:Height)
+            oCell    = oGrid:GetCellDisplayRectangle(piColumn, -1, FALSE).
+        oGrid:DrawToBitmap(oPicture, NEW System.Drawing.Rectangle(0, 0, oGrid:Width, oGrid:Height)).
+        DO iY = oCell:Top + 3 TO oCell:Bottom - 4:
+            iCount = 0.
+            DO iX = oCell:Right - 13 TO oCell:Right - 4:
+                IF oPicture:GetPixel(iX, iY):ToArgb() EQ oMuted:ToArgb() THEN iCount = iCount + 1.
+            END.
+            IF iCount GT 0 THEN cArrow = cArrow + STRING(iCount).
+        END.
+        oPicture:Dispose().
+        RETURN cArrow.
+    END METHOD.
+
+    /* The first column that is too narrow for its heading or beyond the side of the table, or blank */
+    METHOD PRIVATE CHARACTER FindCutHeading():
+        DEFINE VARIABLE iNeeded AS INTEGER NO-UNDO.
+        DEFINE VARIABLE iTotal  AS INTEGER NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER NO-UNDO.
+        DO i = 0 TO 6:
+            ASSIGN
+                iNeeded = TextRenderer:MeasureText(oGrid:Columns[i]:HeaderText, oGrid:ColumnHeadersDefaultCellStyle:Font):Width + 4
+                iTotal  = iTotal + oGrid:Columns[i]:Width.
+            /* With the arrow */
+            IF oGrid:Columns[i]:Name EQ oApp:Monitor:View:SortColumn THEN iNeeded = iNeeded + 10.
+            IF oGrid:Columns[i]:Width LT iNeeded OR iTotal GT oGrid:ClientSize:Width THEN
+                RETURN SUBSTITUTE("&1 is &2 wide and needs &3, ends at &4 of &5", oGrid:Columns[i]:HeaderText, oGrid:Columns[i]:Width,
+                    iNeeded, iTotal, oGrid:ClientSize:Width).
+        END.
+        RETURN "".
     END METHOD.
 
     METHOD PRIVATE LOGICAL IsVisible ( INPUT pcName AS CHARACTER ):
