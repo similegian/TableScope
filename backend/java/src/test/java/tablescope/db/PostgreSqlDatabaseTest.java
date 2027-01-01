@@ -158,7 +158,7 @@ class PostgreSqlDatabaseTest {
     /** PostgreSQL hides nothing of what the server reads, so the user in the README needs no rights. */
     @Test
     void aUserWithoutRightsSeesTheSameAsTheOwner() throws Exception {
-        work("INSERT INTO customer VALUES (101, 'x')", "INSERT INTO sales.customer VALUES (101)");
+        work("INSERT INTO sales.customer VALUES (1)");
         for (String table : List.of("customer", "sales.customer")) {
             assertThrows(SQLException.class, () -> database.read(
                     connection -> Sql.query(connection, "SELECT id FROM " + table, row -> row.getLong(1))));
