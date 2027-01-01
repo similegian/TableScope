@@ -251,11 +251,13 @@ class ApiServerTest {
         assertError(404, "Not found", path);
     }
 
-    /** The JDK takes the first name for a host and answers by itself. */
+    /** The JDK takes the first name for a host and answers by itself: with 404 or 400, depending on its version. */
     @Test
     void servesNothingForTwoSlashes() throws Exception {
-        write("secret.txt", "secret");
-        assertEquals(404, send("GET", "//secret.txt").statusCode());
+        write("file.txt", "Content");
+        HttpResponse<String> response = send("GET", "//file.txt");
+        assertTrue(Set.of(400, 404).contains(response.statusCode()), response.toString());
+        assertFalse(response.body().contains("Content"), response.body());
     }
 
     @Test
