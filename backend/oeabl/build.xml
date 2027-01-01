@@ -129,6 +129,7 @@
       CREATE TABLE sales.customer (name VARCHAR(20));
       CREATE TABLE sales.invoice (name VARCHAR(20));
       CREATE TABLE archive.invoice (name VARCHAR(20));
+      CREATE TABLE pub."SALES.CUSTOMER" (name VARCHAR(20));
     </sql>
     <test-database-command program="_proutil" arguments="-C zerostats"/>
     <stop-test-database/>

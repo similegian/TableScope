@@ -54,6 +54,7 @@ class OpenEdgeDatabaseTest {
         }
         readOnly = testDatabase.connectAsOwner();
         execute(owners.get(0), "CREATE TABLE sales.customer (name VARCHAR(20))");
+        execute(owners.get(0), "CREATE TABLE pub.\"SALES.CUSTOMER\" (name VARCHAR(20))");
         OpenEdgeTestDatabase.createUser(owners.get(0));
         database = testDatabase.connect();
     }
@@ -128,9 +129,9 @@ class OpenEdgeDatabaseTest {
     @Test
     void tablesWithTheSameNameGetTheirOwner() throws Exception {
         List<String> names = database.read(type::counters).stream().map(TableCounters::table).toList();
-        assertEquals(List.of("SALES.CUSTOMER", "customer"),
+        assertEquals(List.of("\"SALES.CUSTOMER\"", "SALES.CUSTOMER", "customer"),
                 names.stream().filter(name -> name.toLowerCase(Locale.ROOT).contains("customer")).sorted().toList());
-        assertEquals(401, names.size());
+        assertEquals(402, names.size());
     }
 
     @Test

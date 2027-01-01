@@ -27,7 +27,7 @@ put these next to each other, and run `java -jar tablescope.jar` there:
 ## OpenEdge
 
 Tables made with SQL can have the same name if their owners differ. Only then, all but the one of `PUB` get the owner in front. So a
-new table can change the name of an older one, and take over the pins and thresholds that are saved under it.
+new table can change the name of an older one, and take over the pins and thresholds that are saved under it. Names with a dot are in quotes, as in `"SALES.CUSTOMER"`.
 
 ## PostgreSQL
 

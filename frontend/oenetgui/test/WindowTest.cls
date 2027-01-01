@@ -77,6 +77,11 @@ CLASS WindowTest:
         oServer:Answer("health", "~{'version':'1'~}").
         oServer:Answer("databases", "~{'databases':[],'unavailable_db_ids':['sales']~}").
         Assert:IsTrue(Windows:ShowsText(oForm, 'None of the databases of "alpha & co" can be read now. Try again in a moment.')).
+        /* Also if that fails */
+        Press("first").
+        oServer:RefuseWith("databases", "http", 500).
+        Assert:IsTrue(Windows:ShowsText(oForm, "Failed to load databases from the server. The server answered with an error (500).")).
+        Assert:IsTrue(Windows:ShowsText(oForm, "Try again")).
         Press("first").
         oServer:Answer("databases", "~{'databases':[~{'db_id':'sales'~}]~}").
         oServer:Answer("sessions", "~{'sessions':[]~}").

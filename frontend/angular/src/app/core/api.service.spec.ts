@@ -109,7 +109,7 @@ describe('ApiService', () => {
       request.flush(mockResponse);
     });
 
-    it.each([null, 'sports2020', [5]])('refuses an answer with %j as the unavailable databases', (unavailable) => {
+    it.each([null, 'sports2020', [5], ['']])('refuses an answer with %j as the unavailable databases', (unavailable) => {
       const failed = vi.fn();
       service.getDatabases('https://example.com').subscribe({ error: failed });
       httpMock.expectOne('https://example.com/api/databases').flush({ databases: [], unavailable_db_ids: unavailable });

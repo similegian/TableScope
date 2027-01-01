@@ -174,7 +174,9 @@ final class OpenEdge implements DatabaseType {
         Map<Integer, String> names = new LinkedHashMap<>();
         for (Table table : tables) {
             boolean unique = uses.get(table.name().toLowerCase(Locale.ROOT)) == 1 || "PUB".equalsIgnoreCase(table.owner());
-            names.put(table.number(), unique ? table.name() : table.owner() + "." + table.name());
+            names.put(table.number(), unique
+                    ? TableCounters.quoted(table.name())
+                    : TableCounters.quoted(table.owner()) + "." + TableCounters.quoted(table.name()));
         }
         return names;
     }

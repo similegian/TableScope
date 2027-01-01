@@ -97,12 +97,7 @@ final class PostgreSql implements DatabaseType {
      * name, and a new table in one schema must not rename a table in another.
      */
     static String name(String schema, String table) {
-        return schema.equals("public") ? quoted(table) : quoted(schema) + "." + quoted(table);
-    }
-
-    /** Only if needed to tell a dot in a name from the one after the schema. */
-    private static String quoted(String name) {
-        return name.contains(".") || name.contains("\"") ? '"' + name.replace("\"", "\"\"") + '"' : name;
+        return schema.equals("public") ? TableCounters.quoted(table) : TableCounters.quoted(schema) + "." + TableCounters.quoted(table);
     }
 
     /** PostgreSQL has no counters per session, so there is none to choose. The same goes for the methods below. */
