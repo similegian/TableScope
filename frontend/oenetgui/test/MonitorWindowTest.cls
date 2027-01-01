@@ -16,6 +16,7 @@ CLASS MonitorWindowTest:
     DEFINE PRIVATE VARIABLE oForm   AS MainForm     NO-UNDO.
     DEFINE PRIVATE VARIABLE oGrid   AS DataGridView NO-UNDO.
     DEFINE PRIVATE VARIABLE cDialog AS CHARACTER    NO-UNDO.
+    DEFINE PRIVATE VARIABLE iResized AS INTEGER     NO-UNDO.
 
     /* On the monitor screen, with the sessions but without data */
     @Setup.
@@ -418,6 +419,29 @@ CLASS MonitorWindowTest:
         RaiseKeyIn(oForm, Keys:Escape).
         Assert:IsTrue(IsVisible("servers")).
         Assert:IsFalse(oApp:Preferences:TableOnly).
+    END METHOD.
+
+    /* .NET made it small and large again for every new text. It was gone in between, for as long as a refresh took */
+    @Test.
+    METHOD PUBLIC VOID KeepsTheSizeOfTheTextAboveTheTableOnly():
+        DEFINE VARIABLE oSlim AS Control NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        Windows:PressIn(oForm, "table-only").
+        ASSIGN
+            oSlim    = Windows:FindControl(oForm, "slim")
+            iResized = 0.
+        oSlim:Resize:Subscribe(OnResized).
+        oApp:Monitor:HideInactive(TRUE).
+        Assert:IsTrue(oSlim:Text BEGINS "Sales, filtered   ").
+        Assert:Equals(0, iResized).
+        /* It still follows the window */
+        oForm:Width = oForm:Width + 50.
+        Assert:IsTrue(iResized GT 0).
+        Assert:Equals("", Windows:FindCutOff(oForm)).
+    END METHOD.
+
+    METHOD PRIVATE VOID OnResized ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
+        iResized = iResized + 1.
     END METHOD.
 
     @Test.
