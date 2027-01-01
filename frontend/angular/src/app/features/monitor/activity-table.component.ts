@@ -1,9 +1,12 @@
 import { Component, input, output } from '@angular/core';
 
+import type { IndexEntry } from '../../core/api.service';
 import type { TableDeltaRow } from '../../core/stats.service';
 import type { ThresholdMatch, ThresholdMetric } from '../../core/threshold-store.service';
 import { ActivityTableRowComponent } from './activity-table-row.component';
-import type { DisplayRow, SortDirection, SortMetric } from './monitor-table.types';
+import { IndexRowsComponent } from './index-rows.component';
+import { buildIndexSection } from './monitor-rows.utility';
+import type { DisplayRow, IndexSection, SortDirection, SortMetric } from './monitor-table.types';
 
 @Component({
   selector: 'app-activity-table',
@@ -66,15 +69,21 @@ import type { DisplayRow, SortDirection, SortMetric } from './monitor-table.type
                 app-activity-table-row
                 [entry]="entry"
                 [getCellMatch]="getCellMatch()"
+                [expandable]="indexActivity()"
+                [expanded]="expandedTables().has(entry.row.table_name)"
                 (pinToggle)="pinToggle.emit($event)"
+                (expandToggle)="expandToggle.emit($event)"
               ></tr>
+              @if (indexActivity() && expandedTables().has(entry.row.table_name)) {
+                <tr app-index-rows [tableName]="entry.row.table_name" [section]="indexSection(entry)"></tr>
+              }
             }
           </tbody>
         </table>
       </div>
     }
   `,
-  imports: [ActivityTableRowComponent]
+  imports: [ActivityTableRowComponent, IndexRowsComponent]
 })
 export class ActivityTableComponent {
   readonly rows = input.required<readonly DisplayRow[]>();
@@ -86,8 +95,19 @@ export class ActivityTableComponent {
   readonly sortDirection = input.required<SortDirection>();
   readonly getCellMatch = input.required<(row: TableDeltaRow, metric: ThresholdMetric) => ThresholdMatch | null>();
 
+  readonly indexActivity = input(false);
+  // Null until the names are loaded
+  readonly indexes = input<ReadonlyMap<string, readonly IndexEntry[]> | null>(null);
+  readonly expandedTables = input<ReadonlySet<string>>(new Set<string>());
+  readonly hideInactive = input(false);
+
+  readonly expandToggle = output<string>();
   readonly sortMetricSelect = output<SortMetric>();
   readonly pinToggle = output<string>();
+
+  protected indexSection(entry: DisplayRow): IndexSection {
+    return buildIndexSection(this.indexes(), entry.row, this.hideInactive());
+  }
 
   protected sortIndicator(metric: SortMetric): string {
     if (this.sortMetric() !== metric) {

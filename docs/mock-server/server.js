@@ -21,8 +21,8 @@ if (!(DELAY_SECONDS >= 0)) {
 // ---------------------------------------------------------------------------
 
 const DATABASES = [
-  { db_id: "sports2020", label: "Sports 2020",           host: "192.168.1.10", platform: "OpenEdge", type: "PROGRESS" },
-  { db_id: "inventory",  label: "Inventory (Production)", host: "db-prod-01",   platform: "OpenEdge", type: "PROGRESS" },
+  { db_id: "sports2020", label: "Sports 2020",           host: "192.168.1.10", platform: "OpenEdge", type: "PROGRESS", index_activity: true },
+  { db_id: "inventory",  label: "Inventory (Production)", host: "db-prod-01",   platform: "OpenEdge", type: "PROGRESS", index_activity: true },
 ];
 
 const SESSIONS = {
@@ -168,6 +168,31 @@ const BASE_TABLES = {
   ],
 };
 
+// Indexes of some tables. Every other table gets a primary index and one on the name
+const INDEXES = {
+  customer: [
+    { index_name: "CustNum", primary: true, unique: true, fields: ["CustNum"] },
+    { index_name: "Name", fields: ["Name"] },
+    { index_name: "CountryPost", fields: ["Country", "PostalCode"] },
+    // Outside the range that the database counts
+    { index_name: "Comments", fields: ["Comments"], counted: false },
+  ],
+  order: [
+    { index_name: "OrderNum", primary: true, unique: true, fields: ["OrderNum"] },
+    { index_name: "CustOrder", unique: true, fields: ["CustNum", "OrderNum"] },
+    { index_name: "OrderDate", fields: ["OrderDate"] },
+  ],
+};
+
+function indexesOf({ table_name, counted }) {
+  const indexes = INDEXES[table_name] ?? [
+    { index_name: "id", primary: true, unique: true, fields: [`${table_name}_id`] },
+    { index_name: "name", fields: ["name"] },
+  ];
+  // The indexes of a table that is not counted are not counted either
+  return counted === false ? indexes.map((index) => ({ ...index, counted })) : indexes;
+}
+
 // A database that the server knows but cannot read
 const stoppedAt = process.argv.indexOf("--stopped");
 const STOPPED_ID = stoppedAt === -1 ? null : process.argv[stoppedAt + 1];
@@ -180,6 +205,22 @@ if (STOPPED_ID !== null && !DATABASES.some((database) => database.db_id === STOP
 const counters = JSON.parse(JSON.stringify(BASE_TABLES));
 const COUNTING_SINCE = new Date().toISOString();
 
+// Reads of each index since COUNTING_SINCE. The first tick starts them at the reads of the base counters
+const indexReads = {};
+
+function indexKey(dbId, tableName, indexName) {
+  return `${dbId}/${tableName}/${indexName}`;
+}
+
+for (const [dbId, tables] of Object.entries(counters)) {
+  for (const table of tables) {
+    for (const index of indexesOf(table)) {
+      const share = index.primary ? 0.8 : 0.1;
+      indexReads[indexKey(dbId, table.table_name, index.index_name)] = index.counted === false ? 0 : Math.floor(table.reads * share);
+    }
+  }
+}
+
 function tickCounters(dbId) {
   for (const table of counters[dbId]) {
     if (table.counted === false) continue;
@@ -187,6 +228,10 @@ function tickCounters(dbId) {
     table.creates += Math.floor(Math.random() * 15);
     table.updates += Math.floor(Math.random() * 10);
     table.deletes += Math.floor(Math.random() * 3);
+    for (const index of indexesOf(table)) {
+      if (index.counted === false) continue;
+      indexReads[indexKey(dbId, table.table_name, index.index_name)] += Math.floor(Math.random() * (index.primary ? 80 : 10));
+    }
   }
 }
 
@@ -231,7 +276,7 @@ function handleDatabases(res) {
   });
 }
 
-function handleStats(res, dbId, sessionId) {
+function handleStats(res, dbId, sessionId, withIndexes) {
   if (!Object.hasOwn(counters, dbId) || dbId === STOPPED_ID) return notFound(res, "Database not found");
 
   if (sessionId !== null && !/^0*[1-9]\d*$/.test(sessionId)) return send(res, 400, { error: "Invalid session_id" });
@@ -239,6 +284,16 @@ function handleStats(res, dbId, sessionId) {
   tickCounters(dbId);
 
   let tables = counters[dbId];
+  if (withIndexes) {
+    tables = tables.map((table) => ({
+      ...table,
+      indexes: indexesOf(table).map(({ index_name, counted }) => ({
+        index_name,
+        reads: indexReads[indexKey(dbId, table.table_name, index_name)],
+        counted,
+      })),
+    }));
+  }
   let sessionStartedAt;
 
   if (sessionId !== null) {
@@ -259,6 +314,7 @@ function handleStats(res, dbId, sessionId) {
         creates: Math.floor(table.creates * share),
         updates: Math.floor(table.updates * share),
         deletes: Math.floor(table.deletes * share),
+        indexes: table.indexes?.map((index) => ({ ...index, reads: Math.floor(index.reads * share) })),
       };
     });
   }
@@ -272,6 +328,16 @@ function handleSessions(res, dbId) {
   send(res, 200, { sessions: SESSIONS[dbId] });
 }
 
+function handleIndexes(res, dbId) {
+  if (!Object.hasOwn(counters, dbId) || dbId === STOPPED_ID) return notFound(res, "Database not found");
+  send(res, 200, {
+    tables: counters[dbId].map((table) => ({
+      table_name: table.table_name,
+      indexes: indexesOf(table).map(({ counted, ...index }) => index),
+    })),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -280,7 +346,8 @@ const router = [
   { pattern: /^\/api\/health$/,                       handler: (res) => handleHealth(res) },
   { pattern: /^\/api\/databases$/,                    handler: (res) => handleDatabases(res) },
   { pattern: /^\/api\/databases\/([^/]+)\/sessions$/, handler: (res, dbId) => handleSessions(res, dbId) },
-  { pattern: /^\/api\/databases\/([^/]+)\/stats$/,    handler: (res, dbId, query) => setTimeout(() => handleStats(res, dbId, query.get("session_id")), DELAY_SECONDS * 1000) },
+  { pattern: /^\/api\/databases\/([^/]+)\/stats$/,    handler: (res, dbId, query) => setTimeout(() => handleStats(res, dbId, query.get("session_id"), query.get("indexes") === "true"), DELAY_SECONDS * 1000) },
+  { pattern: /^\/api\/databases\/([^/]+)\/indexes$/,  handler: (res, dbId) => handleIndexes(res, dbId) },
 ];
 
 // ---------------------------------------------------------------------------
@@ -317,6 +384,7 @@ server.listen(PORT, "localhost", () => {
   console.log(`  GET /api/databases/{db_id}/stats`);
   console.log(`  GET /api/databases/{db_id}/stats?session_id={n}`);
   console.log(`  GET /api/databases/{db_id}/sessions`);
+  console.log(`  GET /api/databases/{db_id}/indexes`);
   if (DELAY_SECONDS > 0) console.log(`The activity takes ${DELAY_SECONDS} seconds`);
   if (STOPPED_ID !== null) console.log(`${STOPPED_ID} cannot be read`);
 });

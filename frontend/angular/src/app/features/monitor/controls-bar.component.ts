@@ -49,6 +49,13 @@ import { SessionSelectorDropdownComponent } from './session-selector-dropdown.co
           />
           <span>Hide inactive</span>
         </label>
+
+        @if (indexActivitySupported()) {
+          <label class="toggle-label">
+            <input type="checkbox" [checked]="indexActivity()" (change)="handleIndexActivityChange($event)" />
+            Index activity
+          </label>
+        }
       </div>
 
       <div class="monitor-page__controls-right">
@@ -102,6 +109,8 @@ export class ControlsBarComponent {
   readonly sessions = input<readonly SessionEntry[]>([]);
   readonly comparisonWindow = input<ComparisonWindow>('since_last_refresh');
   readonly hideInactive = input<boolean>(false);
+  readonly indexActivitySupported = input(false);
+  readonly indexActivity = input(false);
   readonly autoRefreshIntervalSeconds = input<AutoRefreshIntervalSeconds>(0);
   readonly thresholdPanelOpen = input<boolean>(false);
   readonly loading = input<boolean>(false);
@@ -111,6 +120,7 @@ export class ControlsBarComponent {
   readonly sessionSelect = output<number | null>();
   readonly comparisonWindowChange = output<ComparisonWindow>();
   readonly hideInactiveChange = output<boolean>();
+  readonly indexActivityChange = output<boolean>();
   readonly autoRefreshIntervalChange = output<AutoRefreshIntervalSeconds>();
   readonly thresholdToggle = output();
   readonly refreshData = output();
@@ -142,6 +152,15 @@ export class ControlsBarComponent {
     }
 
     this.hideInactiveChange.emit(target.checked);
+  }
+
+  protected handleIndexActivityChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.indexActivityChange.emit(target.checked);
   }
 
   protected handleAutoRefreshChange(event: Event): void {

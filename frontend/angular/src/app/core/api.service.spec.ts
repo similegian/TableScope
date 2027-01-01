@@ -255,6 +255,36 @@ describe('ApiService', () => {
       request.flush(mockResponse);
     });
 
+    it('should ask for the reads of the indexes, also for a session', () => {
+      service.getTableStats('https://example.com', 'sports2020', null, true).subscribe();
+      service.getTableStats('https://example.com', 'sports2020', 8, true).subscribe();
+
+      httpMock.expectOne('https://example.com/api/databases/sports2020/stats?indexes=true').flush({ tables: [] });
+      httpMock.expectOne('https://example.com/api/databases/sports2020/stats?session_id=8&indexes=true').flush({ tables: [] });
+    });
+
+    it('should load the indexes of every table', () => {
+      const indexes = { tables: [{ table_name: 'customer', indexes: [{ index_name: 'Name', fields: ['Name'] }] }] };
+      const loaded = vi.fn();
+      service.getIndexes('https://example.com', 'sports2020').subscribe(loaded);
+      httpMock.expectOne('https://example.com/api/databases/sports2020/indexes').flush(indexes);
+
+      expect(loaded).toHaveBeenCalledWith(indexes);
+    });
+
+    it.each([
+      {},
+      { tables: [{ table_name: 'customer' }] },
+      { tables: [{ table_name: 'customer', indexes: [{}] }] },
+      { tables: [{ table_name: 'customer', indexes: [{ index_name: 'Name', fields: 'Name' }] }] }
+    ])('should not accept a list of indexes that it cannot show: %j', (answer) => {
+      const failed = vi.fn();
+      service.getIndexes('https://example.com', 'sports2020').subscribe({ error: failed });
+      httpMock.expectOne('https://example.com/api/databases/sports2020/indexes').flush(answer);
+
+      expect(failed).toHaveBeenCalledWith(expect.any(TypeError));
+    });
+
     it('should URL-encode database ID', () => {
       const mockResponse: TableStatsResponse = {
         timestamp: '2024-03-01T14:22:00Z',

@@ -2,7 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { of, throwError, timer, type Observable } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 
-import { ApiService, type SessionsResponse, type TableStatsResponse, type TableStatsResponseRow } from '../../core/api.service';
+import { ApiService, type IndexEntry, type IndexStatsResponseRow, type IndexesResponse, type SessionsResponse, type TableStatsResponse, type TableStatsResponseRow } from '../../core/api.service';
 import { DatabaseStoreService } from '../../core/database-store.service';
 import { FooterService } from '../../core/footer.service';
 import { PollingService } from '../../core/polling.service';
@@ -29,14 +29,28 @@ class FakeServer {
   public countingSince: string | undefined;
   // The start of the session that has the chosen number, if the server sends it
   public sessionStartedAt: string | undefined;
+  public indexList: Record<string, IndexEntry[]> = {};
+  public indexStats: Record<string, IndexStatsResponseRow[]> = {};
+  public indexListIsDown = false;
+  public indexListCount = 0;
+  // Whether each request for the activity asked for the indexes
+  public indexesAsked: boolean[] = [];
 
-  public getTableStats(sessionId: number | null | undefined): Observable<TableStatsResponse> {
+  public getIndexes(): Observable<IndexesResponse> {
+    this.indexListCount += 1;
+    return this.answer(this.indexListIsDown, () => ({
+      tables: Object.entries(this.indexList).map(([name, indexes]) => ({ table_name: name, indexes }))
+    }));
+  }
+
+  public getTableStats(sessionId: number | null | undefined, indexes = false): Observable<TableStatsResponse> {
+    this.indexesAsked.push(indexes);
     this.lastSessionId = sessionId;
     return this.answer(this.statsAreDown, () => {
       this.refreshCount += 1;
       return {
         timestamp: `refresh ${String(this.refreshCount)}`,
-        tables: this.tables,
+        tables: indexes ? this.tables.map((row) => ({ ...row, indexes: this.indexStats[row.table_name] ?? [] })) : this.tables,
         ...(this.countingSince !== undefined && { counting_since: this.countingSince }),
         ...(this.sessionStartedAt !== undefined && { session_started_at: this.sessionStartedAt })
       };
@@ -112,6 +126,12 @@ describe('MonitorPageComponent', () => {
     await shown('refresh 1');
   }
 
+  async function switchOn(): Promise<void> {
+    const next = `refresh ${String(server.refreshCount + 1)}`;
+    await click(toggle());
+    await shown(next);
+  }
+
   function goToPage(pageIndex: number): Promise<void> {
     TestBed.inject(FooterService).goToPage(pageIndex);
     return fixture.whenStable();
@@ -136,6 +156,23 @@ describe('MonitorPageComponent', () => {
     await fixture.whenStable();
   }
 
+  function indexRows(): string[][] {
+    return [...page.querySelectorAll('.index-table tbody tr')].map((row) =>
+      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent.replaceAll(/\s+/gu, ' ').trim()));
+  }
+
+  function toggle(): HTMLInputElement {
+    return find<HTMLInputElement>('.toggle-label ~ .toggle-label input');
+  }
+
+  async function expand(tableName: string): Promise<void> {
+    await click(find(`button[aria-label="Indexes of ${tableName}"]`));
+  }
+
+  function customerReads(byNumber: number, byName: number): void {
+    server.indexStats = { customer: [{ index_name: 'CustNum', reads: byNumber }, { index_name: 'Name', reads: byName }] };
+  }
+
   function tableNames(): string[] {
     return texts('.table-name-cell > span');
   }
@@ -146,7 +183,9 @@ describe('MonitorPageComponent', () => {
 
     const apiService = TestBed.inject(ApiService);
     vi.spyOn(apiService, 'getSessions').mockImplementation(() => server.getSessions());
-    vi.spyOn(apiService, 'getTableStats').mockImplementation((_url, _database, sessionId) => server.getTableStats(sessionId));
+    vi.spyOn(apiService, 'getTableStats').mockImplementation((_url, _database, sessionId, indexes) =>
+      server.getTableStats(sessionId, indexes));
+    vi.spyOn(apiService, 'getIndexes').mockImplementation(() => server.getIndexes());
 
     const serverStore = TestBed.inject(ServerStoreService);
     serverStore.addServer({ name: 'Local', baseUrl: 'http://localhost:3001', description: '' });
@@ -154,6 +193,192 @@ describe('MonitorPageComponent', () => {
     const databaseStore = TestBed.inject(DatabaseStoreService);
     databaseStore.setDatabases([{ db_id: 'sports', label: 'Sports' }]);
     databaseStore.selectDatabase('sports');
+  });
+
+  describe('index activity', () => {
+    beforeEach(() => {
+      TestBed.inject(DatabaseStoreService).setDatabases([
+        { db_id: 'sports', label: 'Sports', index_activity: true },
+        { db_id: 'other', label: 'Other', index_activity: true }
+      ]);
+      server.indexList = {
+        customer: [
+          { index_name: 'CustNum', primary: true, unique: true, fields: ['CustNum'] },
+          { index_name: 'Name', fields: ['Name', 'CustNum'] }
+        ]
+      };
+      customerReads(3, 40);
+    });
+
+    it('asks for no index data and shows no way to expand while it is off', async () => {
+      await open();
+
+      expect(toggle().checked).toBe(false);
+      expect(server.indexListCount).toBe(0);
+      expect(server.indexesAsked).toEqual([false]);
+      expect(page.querySelector('.expand-button')).toBeNull();
+    });
+
+    it('is not offered for a database without index activity', async () => {
+      TestBed.inject(DatabaseStoreService).setDatabases([{ db_id: 'sports', label: 'Sports' }]);
+      TestBed.inject(PreferencesStoreService).setIndexActivity(true);
+      await open();
+
+      expect(page.textContent).not.toContain('Index activity');
+      expect(server.indexListCount).toBe(0);
+      expect(server.indexesAsked).toEqual([false]);
+    });
+
+    it('shows the indexes of a table, most reads first, once it is switched on', async () => {
+      await open();
+      await switchOn();
+      await expand('customer');
+
+      expect(indexRows()).toEqual([
+        ['Name', '40', 'Name, CustNum'],
+        ['CustNum (p), primary (u), unique', '3', 'CustNum']
+      ]);
+      expect(find('button[aria-label="Indexes of customer"]').getAttribute('aria-expanded')).toBe('true');
+      expect(server.indexListCount).toBe(1);
+      expect(server.indexesAsked.at(-1)).toBe(true);
+
+      await refresh();
+      expect(server.indexListCount).toBe(1);
+    });
+
+    it('is remembered', async () => {
+      TestBed.inject(PreferencesStoreService).setIndexActivity(true);
+      await open();
+      await expand('customer');
+
+      expect(toggle().checked).toBe(true);
+      await vi.waitFor(() => {
+        expect(indexRows()).toHaveLength(2);
+      });
+    });
+
+    it('has nothing to compare with just after it is switched on in Since Last Refresh', async () => {
+      TestBed.inject(PreferencesStoreService).setComparisonWindow('since_last_refresh');
+      await open();
+      await switchOn();
+      await expand('customer');
+      expect(indexRows().map((row) => row[1])).toEqual(['…', '…']);
+
+      customerReads(4, 40);
+      await refresh();
+      expect(indexRows().map((row) => row[1])).toEqual(['1', '—']);
+    });
+
+    it('reads the index counters on Reset, also while it is off', async () => {
+      await open();
+      await click(button('Reset'));
+      await vi.waitFor(() => {
+        expect(server.indexesAsked).toEqual([false, true]);
+      });
+      await shown('refresh 1');
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+
+      customerReads(10, 42);
+      await switchOn();
+      await expand('customer');
+      expect(indexRows().map((row) => [row[0]?.slice(0, 4), row[1]])).toEqual([['Cust', '7'], ['Name', '2']]);
+    });
+
+    it('leaves out indexes without reads with Hide Inactive, and says how many are not counted', async () => {
+      server.indexStats = { customer: [{ index_name: 'CustNum', reads: 0 }, { index_name: 'Name', reads: 0, counted: false }] };
+      await open();
+      await switchOn();
+      await expand('customer');
+      expect(indexRows().map((row) => row[1])).toEqual(['—', 'not counted']);
+
+      await click(find('.toggle-label input'));
+      expect(find('.index-section').textContent).toContain('No index reads');
+      expect(find('.index-section').textContent).toContain('does not count 1 of the indexes');
+    });
+
+    it('counts a table with index reads as active, only while it is on', async () => {
+      server.tables = [table('customer', 0)];
+      TestBed.inject(PreferencesStoreService).setHideInactive(true);
+      await open();
+      expect(tableNames()).toEqual([]);
+
+      await switchOn();
+      expect(tableNames()).toEqual(['customer']);
+
+      await click(toggle());
+      expect(tableNames()).toEqual([]);
+    });
+
+    it('shows an index without numbers as unknown, not as unused', async () => {
+      server.indexStats = { customer: [{ index_name: 'CustNum', reads: 5 }] };
+      await open();
+      await switchOn();
+      await expand('customer');
+
+      expect(indexRows().map((row) => row[1])).toEqual(['5', '…']);
+    });
+
+    it('keeps sections open until another database is chosen', async () => {
+      await open();
+      await switchOn();
+      await expand('customer');
+      await expand('idle');
+      expect(texts('.index-section__text')).toEqual(['No indexes']);
+
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 3');
+      expect(page.querySelectorAll('.index-section')).toHaveLength(2);
+
+      fixture.destroy();
+      TestBed.inject(DatabaseStoreService).selectDatabase('other');
+      server.refreshCount = 0;
+      await open();
+      expect(page.querySelector('.index-section')).toBeNull();
+
+      // Also back at the first one
+      fixture.destroy();
+      TestBed.inject(DatabaseStoreService).selectDatabase('sports');
+      server.refreshCount = 0;
+      await open();
+      expect(page.querySelector('.index-section')).toBeNull();
+    });
+
+    it('keeps sections open when the same database is connected to again', async () => {
+      await open();
+      await switchOn();
+      await expand('customer');
+
+      fixture.destroy();
+      const databaseStore = TestBed.inject(DatabaseStoreService);
+      databaseStore.clearDatabases();
+      TestBed.tick();
+      databaseStore.setDatabases([{ db_id: 'sports', label: 'Sports', index_activity: true }]);
+      databaseStore.selectDatabase('sports');
+      server.refreshCount = 0;
+      await open();
+      await vi.waitFor(() => {
+        expect(indexRows()).toHaveLength(2);
+      });
+    });
+
+    it('says when the names cannot be loaded, and tries again with the next refresh', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      server.indexListIsDown = true;
+      await open();
+      await switchOn();
+      await expand('customer');
+      await shown('Could not load the names of the indexes.');
+      expect(find('.index-section').textContent).toContain('not loaded');
+
+      server.indexListIsDown = false;
+      await refresh();
+      await vi.waitFor(() => {
+        expect(indexRows()).toHaveLength(2);
+      });
+      expect(page.textContent).not.toContain('Could not load the names');
+    });
   });
 
   describe('table activity', () => {

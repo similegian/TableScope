@@ -608,3 +608,26 @@ test('enter on threshold close button closes modal without saving', async ({ pag
   await expect(page.locator('#threshold-panel')).toBeVisible();
   await expect(thresholdRuleItems).toHaveCount(initialRuleCount);
 });
+
+test('index activity shows which indexes were read, and is remembered', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  await expect(page.getByRole('button', { name: 'Indexes of customer' })).toHaveCount(0);
+
+  await page.getByRole('checkbox', { name: 'Index activity' }).check();
+  await page.getByRole('button', { name: 'Indexes of customer' }).press('Enter');
+  // The toolbar with both toggles wraps, so that the page does not scroll sideways
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth)).toBeLessThanOrEqual(0);
+
+  const indexes = page.getByRole('table', { name: 'Indexes of customer' });
+  await expect(indexes.getByRole('rowheader')).toHaveText([/Name/u, /CustNum/u, /Comments/u]);
+  await expect(indexes.getByRole('row', { name: /Comments/u })).toContainText('not counted');
+
+  await page.getByRole('checkbox', { name: 'Hide inactive' }).check();
+  await expect(indexes.getByRole('rowheader')).toHaveCount(2);
+  await expect(page.getByText('does not count 1 of the indexes')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Servers' }).click();
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Index activity' })).toBeChecked();
+  await expect(indexes).toBeVisible();
+});
