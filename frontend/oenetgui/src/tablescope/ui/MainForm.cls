@@ -172,6 +172,7 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
     METHOD PRIVATE Panel CreateHeader():
 
         DEFINE VARIABLE oTexts  AS FlowLayoutPanel  NO-UNDO.
+        DEFINE VARIABLE cLogo   AS CHARACTER        NO-UNDO.
 
         ASSIGN
             oHeader             = NEW TableLayoutPanel()
@@ -183,7 +184,8 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
             oLogo:Size          = NEW System.Drawing.Size(48, 48)
             oLogo:SizeMode      = PictureBoxSizeMode:Zoom
             oLogo:Margin        = NEW Padding(0, 0, 8, 0)
-            oLogo:Image         = LoadImage("logo.png").
+            cLogo               = FindImage("logo.png").
+        IF cLogo NE ? THEN oLogo:Image = System.Drawing.Image:FromFile(cLogo).
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(100))).
         oHeader:ColumnStyles:Add(NEW ColumnStyle(SizeType:AutoSize)).
@@ -319,18 +321,17 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
     END METHOD.
 
     /* The images are next to the classes, in the source and in the built app. The window works without them */
-    METHOD PRIVATE System.Drawing.Image LoadImage ( INPUT pcFile AS CHARACTER ):
+    METHOD PRIVATE CHARACTER FindImage ( INPUT pcFile AS CHARACTER ):
         DEFINE VARIABLE cPath AS CHARACTER NO-UNDO.
         cPath = SEARCH("tablescope/ui/" + pcFile).
         IF cPath EQ ? THEN RETURN ?.
-        RETURN System.Drawing.Image:FromFile(System.IO.Path:GetFullPath(cPath)).
+        RETURN System.IO.Path:GetFullPath(cPath).
     END METHOD.
 
     METHOD PRIVATE VOID SetIcon():
-        DEFINE VARIABLE oImage AS System.Drawing.Image NO-UNDO.
-        oImage = LoadImage("icon.png").
-        IF VALID-OBJECT(oImage) THEN
-            THIS-OBJECT:Icon = System.Drawing.Icon:FromHandle(CAST(oImage, System.Drawing.Bitmap):GetHicon()).
+        DEFINE VARIABLE cPath AS CHARACTER NO-UNDO.
+        cPath = FindImage("icon.ico").
+        IF cPath NE ? THEN THIS-OBJECT:Icon = NEW System.Drawing.Icon(cPath).
     END METHOD.
 
     METHOD PRIVATE VOID OnDisposed ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):

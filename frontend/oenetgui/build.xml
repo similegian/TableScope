@@ -37,7 +37,7 @@
     </loadfile>
     <echo file="${build.dir}/rcode/tablescope/version.txt">${version}${line.separator}</echo>
     <copy todir="${build.dir}/rcode">
-      <fileset dir="src" includes="**/*.png, **/*.json"/>
+      <fileset dir="src" includes="**/*.png, **/*.ico, **/*.json"/>
     </copy>
   </target>
 
@@ -53,6 +53,8 @@
         <filter token="DLC" value="${dlc.windows}"/>
       </filterset>
     </copy>
+    <!-- Beside the start file, where it is easy to find for a shortcut -->
+    <copy file="src/tablescope/ui/icon.ico" tofile="${build.dir}/TableScope/TableScope.ico"/>
     <!-- Git may have changed the ends of the lines -->
     <fixcrlf srcdir="${build.dir}/TableScope" includes="*.bat" eol="crlf"/>
     <echo>Built ${build.dir}/TableScope. Copy the folder to where you want it, and start TableScope.bat in it.</echo>
