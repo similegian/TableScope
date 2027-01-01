@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
@@ -65,9 +65,10 @@ class DatabaseTest {
         assertEquals(List.of(true), type.open);
     }
 
-    @Test
-    void logsEachOutageOnce() throws Exception {
-        List<String> messages = new ArrayList<>();
+    private static final Logger LOGGER = Logger.getLogger(Database.class.getName());
+
+    /** Until the handler is removed. */
+    private static Handler record(List<String> messages) {
         Handler handler = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -82,8 +83,14 @@ class DatabaseTest {
             public void close() {
             }
         };
-        Logger logger = Logger.getLogger(Database.class.getName());
-        logger.addHandler(handler);
+        LOGGER.addHandler(handler);
+        return handler;
+    }
+
+    @Test
+    void logsEachOutageOnce() throws Exception {
+        List<String> messages = new CopyOnWriteArrayList<>();
+        Handler handler = record(messages);
         try {
             for (int outage = 1; outage <= 2; outage++) {
                 type.down = true;
@@ -96,7 +103,7 @@ class DatabaseTest {
                 database.read(type::sessions);
             }
         } finally {
-            logger.removeHandler(handler);
+            LOGGER.removeHandler(handler);
         }
     }
 
@@ -147,9 +154,18 @@ class DatabaseTest {
     @Test
     void opensNoMoreConnectionsIfTooManyHang() throws Exception {
         Database impatient = new Database("sports2020", "Sports", type, type::connect, Duration.ofMillis(300));
-        for (int i = 0; i < Database.MAX_HANGING + 2; i++) {
-            assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+        List<String> messages = new CopyOnWriteArrayList<>();
+        Handler handler = record(messages);
+        try {
+            for (int i = 0; i < Database.MAX_HANGING + 2; i++) {
+                assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+            }
+        } finally {
+            LOGGER.removeHandler(handler);
         }
+        // The first one, and then once that the limit is reached
+        assertEquals(2, messages.size());
+        assertTrue(messages.get(1).contains("restart the server"), messages.get(1));
         assertEquals(Database.MAX_HANGING, type.open.size());
         assertFalse(impatient.isReadable());
 

@@ -116,6 +116,11 @@ public final class Database {
             if (task.cancel(false)) {
                 reader = new Reader();
                 logProblem("Gave up a connection to", "no answer within " + timeLimitMillis + " ms");
+                // Always, because it is another problem than the first one, and may need the administrator
+                if (hanging.get() >= MAX_HANGING) {
+                    LOG.log(Level.WARNING, MAX_HANGING + " connections to " + id + " hang, so the server opens no more until one of "
+                            + "them ends. If that does not happen, restart the server");
+                }
             } else {
                 // It was ready just after the time limit. The next request can use the connection
                 hanging.decrementAndGet();

@@ -42,7 +42,7 @@ otherwise. The API has no login, so think twice before changing `host`.
 The user needs only `SELECT` on `PUB."_File"`, `PUB."_TableStat"`, `PUB."_UserTableStat"`, `PUB."_Connect"` and `PUB."_DbStatus"`.
 
 If a read takes longer than 5 seconds, the server gives up that connection, and the database counts as one that cannot be read now.
-After three connections that still hang, it opens no more until one of them ends. The log says so.
+If three connections hang, it opens no more until one of them ends, and the log says so. If they never end, restart the server.
 
 ## Tests
 
