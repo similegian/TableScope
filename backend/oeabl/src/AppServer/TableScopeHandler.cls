@@ -109,8 +109,21 @@ CLASS TableScopeHandler INHERITS WebHandler:
 
     /*------------------------------------------------------------------------------
       Purpose: Write a JSON body response with the given status code.
+      Notes:   Returns 0, which tells PASOE that the response has been sent. For any
+               other value PASOE tries to send that status itself, and breaks the
+               connection because it is too late for that.
     ------------------------------------------------------------------------------*/
-    METHOD PROTECTED INTEGER WriteJsonResponse
+    METHOD PRIVATE INTEGER WriteJsonResponse
+        ( INPUT oBody   AS JsonObject,
+          INPUT eStatus AS StatusCodeEnum ):
+        THIS-OBJECT:SendJson(oBody, eStatus).
+        RETURN 0.
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: Send the response. The tests replace it.
+    ------------------------------------------------------------------------------*/
+    METHOD PROTECTED VOID SendJson
         ( INPUT oBody   AS JsonObject,
           INPUT eStatus AS StatusCodeEnum ):
 
@@ -131,8 +144,6 @@ CLASS TableScopeHandler INHERITS WebHandler:
         oWriter:Open().
         oWriter:Write(lcBody).
         oWriter:Close().
-
-        RETURN oResponse:StatusCode.
 
     END METHOD.
 
