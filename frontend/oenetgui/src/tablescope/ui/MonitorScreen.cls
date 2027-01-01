@@ -242,14 +242,14 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
                 oView:NotCountedCount, oView:TableCount) ELSE "", "surface", "", "").
 
         UpdateSessions().
+        ShowChoice(oWindows, LOOKUP(oApp:Preferences:ComparisonWindow, Preferences:ComparisonWindows) - 1).
+        ShowChoice(oIntervals, LOOKUP(STRING(oApp:Preferences:RefreshInterval), Preferences:RefreshIntervals) - 1).
+        ShowChoice(oPageSizes, LOOKUP(STRING(oApp:Preferences:PageSize), Preferences:PageSizes) - 1).
         ASSIGN
-            oWindows:SelectedIndex   = LOOKUP(oApp:Preferences:ComparisonWindow, Preferences:ComparisonWindows) - 1
-            oIntervals:SelectedIndex = LOOKUP(STRING(oApp:Preferences:RefreshInterval), Preferences:RefreshIntervals) - 1
-            oPageSizes:SelectedIndex = LOOKUP(STRING(oApp:Preferences:PageSize), Preferences:PageSizes) - 1
-            oHideInactive:Checked    = oApp:Preferences:HideInactive
-            oExport:Enabled          = oMonitor:HasData
-            oSlimExport:Enabled      = oMonitor:HasData
-            oKeepOnTop:Checked       = oApp:Preferences:KeepOnTop.
+            oHideInactive:Checked = oApp:Preferences:HideInactive
+            oExport:Enabled       = oMonitor:HasData
+            oSlimExport:Enabled   = oMonitor:HasData
+            oKeepOnTop:Checked    = oApp:Preferences:KeepOnTop.
 
         IF lNarrow THEN
             oStatus:Text = (IF oMonitor:HasData THEN cUpdated ELSE IF oMonitor:Loading THEN "Loading..." ELSE "") + "   " + cWindow
@@ -352,9 +352,15 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             END.
             oSessions:EndUpdate().
         END.
-        oSessions:SelectedIndex = (IF oApp:Selection:SessionId EQ ? THEN 0
-                                   ELSE MAXIMUM(0, LOOKUP(STRING(oApp:Selection:SessionId), cSessionIds) - 1)).
+        ShowChoice(oSessions, (IF oApp:Selection:SessionId EQ ? THEN 0
+                               ELSE MAXIMUM(0, LOOKUP(STRING(oApp:Selection:SessionId), cSessionIds) - 1))).
 
+    END METHOD.
+
+    /* In an open list, the item under the mouse is the selected one, so leave it. A list that was just filled has none */
+    METHOD PRIVATE VOID ShowChoice ( INPUT poList AS ComboBox, INPUT piIndex AS INTEGER ):
+        IF poList:DroppedDown AND poList:SelectedIndex GE 0 THEN RETURN.
+        poList:SelectedIndex = piIndex.
     END METHOD.
 
     /* Keeps the rows that are there, so that the grid does not jump back to the top at every refresh */

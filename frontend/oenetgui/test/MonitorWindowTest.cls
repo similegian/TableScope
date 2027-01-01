@@ -459,6 +459,33 @@ CLASS MonitorWindowTest:
         Assert:IsTrue(GetText("status") MATCHES "*next in 5s").
     END METHOD.
 
+    /* The countdown updates the screen every second */
+    @Test.
+    METHOD PUBLIC VOID LeavesTheItemUnderTheMouseInAnOpenList():
+        DEFINE VARIABLE oList  AS ComboBox  NO-UNDO.
+        DEFINE VARIABLE cLists AS CHARACTER NO-UNDO INITIAL "sessions,windows,intervals,page-sizes".
+        DEFINE VARIABLE dtNow  AS DATETIME  NO-UNDO.
+        DEFINE VARIABLE iItem  AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER   NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        Choose("intervals", "Every 5 seconds").
+        dtNow = NOW.
+        DO i = 1 TO NUM-ENTRIES(cLists):
+            ASSIGN
+                oList             = CAST(Windows:FindControl(oForm, ENTRY(i, cLists)), ComboBox)
+                iItem             = oList:SelectedIndex
+                oList:DroppedDown = TRUE.
+            Assert:IsTrue(oList:DroppedDown).
+            RUN hover-item.p (oList:Handle:ToInt64(), (IF iItem EQ 0 THEN 1 ELSE 0)).
+            oApp:Monitor:Tick(ADD-INTERVAL(dtNow, 1, "seconds")).
+            Assert:Equals((IF iItem EQ 0 THEN 1 ELSE 0), oList:SelectedIndex).
+            /* Closed without a choice */
+            oList:DroppedDown = FALSE.
+            oApp:Monitor:Tick(ADD-INTERVAL(dtNow, 1, "seconds")).
+            Assert:Equals(iItem, oList:SelectedIndex).
+        END.
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID CountsCriticalTablesInTheTitle():
         oApp:Marks:SaveRule("reads", "critical", 9).
