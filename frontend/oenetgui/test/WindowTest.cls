@@ -153,6 +153,18 @@ CLASS WindowTest:
         Assert:IsTrue(oForm:Text MATCHES "TableScope *.*.*").
     END METHOD.
 
+    /* Windows needs small and large ones. An icon made from a picture would have only one */
+    @Test.
+    METHOD PUBLIC VOID HasAnIconWithAllSizes():
+        DEFINE VARIABLE oStream AS System.IO.MemoryStream NO-UNDO.
+        DEFINE VARIABLE oFile   AS System.IO.FileInfo     NO-UNDO.
+        ASSIGN
+            oStream = NEW System.IO.MemoryStream()
+            oFile   = NEW System.IO.FileInfo(System.IO.Path:GetFullPath(SEARCH("tablescope/ui/icon.ico"))).
+        oForm:Icon:Save(oStream).
+        Assert:Equals(oFile:Length, oStream:Length).
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID StartsAtTheSideAndRemembersItsPlace():
         DEFINE VARIABLE oOther AS MainForm NO-UNDO.

@@ -25,6 +25,9 @@ You need Windows and OpenEdge 12.8 with the compiler. In this folder, run:
 The result is the folder `build\TableScope`. Copy it to where you want it, and start `TableScope.bat` in it. To run it on another
 computer, that one needs OpenEdge 12.8 too.
 
+For a shortcut with the icon of the app, make one to `TableScope.bat`. Then choose `TableScope.ico` from the same folder with
+**Properties > Change Icon**.
+
 In the app, add a server as set up in [Deploying on PASOE](../../docs/deploy-pasoe.md). The app adds `/api` to its base URL, and
 unlike in the web app this cannot be changed.
 
