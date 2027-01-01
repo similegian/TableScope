@@ -98,6 +98,7 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
 
         DEFINE VARIABLE oPlace AS System.Drawing.Rectangle NO-UNDO.
         DEFINE VARIABLE cPlace AS CHARACTER                NO-UNDO.
+        DEFINE VARIABLE iGap   AS INTEGER                  NO-UNDO.
 
         cPlace = oApp:Preferences:WindowPlace.
         IF cPlace NE "" THEN DO:
@@ -109,8 +110,11 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
                 RETURN.
             END.
         END.
-        oPlace = Screen:PrimaryScreen:WorkingArea.
-        THIS-OBJECT:Bounds = NEW System.Drawing.Rectangle(oPlace:Right - 460, oPlace:Top, 460, oPlace:Height).
+        /* The size includes borders at the left, right and bottom. Windows shows only one pixel of them, so the rest would be a gap */
+        ASSIGN
+            oPlace = Screen:PrimaryScreen:WorkingArea
+            iGap   = MAXIMUM(0, INTEGER(TRUNCATE((THIS-OBJECT:Width - THIS-OBJECT:ClientSize:Width) / 2, 0)) - 1).
+        THIS-OBJECT:Bounds = NEW System.Drawing.Rectangle(oPlace:Right - 460 + iGap, oPlace:Top, 460, oPlace:Height + iGap).
 
     END METHOD.
 

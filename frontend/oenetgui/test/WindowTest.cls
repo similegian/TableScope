@@ -185,10 +185,16 @@ CLASS WindowTest:
     METHOD PUBLIC VOID StartsAtTheSideAndRemembersItsPlace():
         DEFINE VARIABLE oOther AS MainForm NO-UNDO.
         DEFINE VARIABLE oArea  AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE iGap   AS INTEGER                  NO-UNDO.
         oArea = Screen:PrimaryScreen:WorkingArea.
         oOther = NEW MainForm(oApp).
+        /* All but one pixel of the border is invisible, and has to be outside the screen */
+        iGap = INTEGER((oOther:Width - oOther:ClientSize:Width) / 2) - 1.
+        Assert:IsTrue(iGap GT 0).
         Assert:Equals(460, oOther:Width).
-        Assert:Equals(oArea:Right, oOther:Right).
+        Assert:Equals(oArea:Right + iGap, oOther:Right).
+        Assert:Equals(oArea:Top, oOther:Top).
+        Assert:Equals(oArea:Bottom + iGap, oOther:Bottom).
         oOther:Show().
         oOther:Bounds = NEW System.Drawing.Rectangle(10, 20, 500, 400).
         oOther:Close().
@@ -198,7 +204,28 @@ CLASS WindowTest:
         /* That screen is gone */
         oApp:Preferences:SetWindowPlace("-9000,20,500,400").
         oOther = NEW MainForm(oApp).
-        Assert:Equals(oArea:Right, oOther:Right).
+        Assert:Equals(oArea:Right + iGap, oOther:Right).
+        oOther:Dispose().
+    END METHOD.
+
+    /* The texts wrap, so there is never a reason to scroll sideways. Also not when the list has just become too long */
+    @Test.
+    METHOD PUBLIC VOID ScrollsTheServersOnlyDown():
+        DEFINE VARIABLE oOther  AS MainForm          NO-UNDO.
+        DEFINE VARIABLE oScroll AS ScrollableControl NO-UNDO.
+        oApp:Servers:AddServer("long", "http://" + FILL("a-long-name.", 12) + "example:8820/tablescope/web", FILL("Many words ", 20)).
+        oOther = NEW MainForm(oApp).
+        oOther:Height = 760.
+        oOther:Show().
+        oScroll = CAST(Windows:FindControl(oOther, "server-list"), ScrollableControl).
+        Assert:IsFalse(oScroll:VerticalScroll:Visible).
+        oOther:Height = 400.
+        Assert:IsTrue(oScroll:VerticalScroll:Visible).
+        Assert:IsFalse(oScroll:HorizontalScroll:Visible).
+        Assert:Equals("", Windows:FindCutOff(oOther)).
+        oOther:Width = 900.
+        Assert:IsFalse(oScroll:HorizontalScroll:Visible).
+        Assert:Equals("", Windows:FindCutOff(oOther)).
         oOther:Dispose().
     END METHOD.
 

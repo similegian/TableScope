@@ -13,6 +13,8 @@ CLASS tablescope.ui.ServersScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oApp     AS App              NO-UNDO.
     DEFINE PRIVATE VARIABLE oTheme   AS Theme            NO-UNDO.
     DEFINE PRIVATE VARIABLE oMessage AS MessageBar       NO-UNDO.
+    /* The list does not scroll itself, because it would also scroll sideways as soon as it scrolls down */
+    DEFINE PRIVATE VARIABLE oScroll  AS Panel            NO-UNDO.
     DEFINE PRIVATE VARIABLE oList    AS TableLayoutPanel NO-UNDO.
     /* What the list was built from */
     DEFINE PRIVATE VARIABLE oOrder   AS Control          NO-UNDO EXTENT.
@@ -26,15 +28,22 @@ CLASS tablescope.ui.ServersScreen INHERITS Progress.Windows.UserControl:
             oTheme                 = poTheme
             oMessage               = NEW MessageBar(oTheme)
             oList                  = NEW TableLayoutPanel()
-            oList:Dock             = DockStyle:Fill
-            oList:AutoScroll       = TRUE
+            oList:Dock             = DockStyle:Top
+            oList:AutoSize         = TRUE
+            oList:AutoSizeMode     = AutoSizeMode:GrowAndShrink
             oList:ColumnCount      = 1
             oList:Padding          = NEW Padding(16, 12, 16, 12)
             oList:Tag              = BOX("background")
+            oScroll                = NEW Panel()
+            oScroll:Name           = "server-list"
+            oScroll:Dock           = DockStyle:Fill
+            oScroll:AutoScroll     = TRUE
+            oScroll:Tag            = BOX("background")
             THIS-OBJECT:Tag        = BOX("background").
         oList:ColumnStyles:Add(NEW ColumnStyle(SizeType:Percent, System.Convert:ToSingle(100))).
+        oScroll:Controls:Add(oList).
         /* The last one added is docked first */
-        THIS-OBJECT:Controls:Add(oList).
+        THIS-OBJECT:Controls:Add(oScroll).
         THIS-OBJECT:Controls:Add(oMessage).
         Theme:OrderTabs(THIS-OBJECT).
         oOrder = Theme:GetOrder(THIS-OBJECT).
