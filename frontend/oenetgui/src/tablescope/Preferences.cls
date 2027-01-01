@@ -23,6 +23,9 @@ CLASS tablescope.Preferences:
     DEFINE PUBLIC PROPERTY PageSize         AS INTEGER   NO-UNDO INITIAL 50            GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY RefreshInterval  AS INTEGER   NO-UNDO INITIAL 0             GET. PRIVATE SET.
 
+    /* Whether the tables can be opened to their indexes, if the database tells their reads */
+    DEFINE PUBLIC PROPERTY IndexActivity    AS LOGICAL   NO-UNDO INITIAL FALSE         GET. PRIVATE SET.
+
     /* x,y,width,height, or blank before the window was closed for the first time */
     DEFINE PUBLIC PROPERTY WindowPlace      AS CHARACTER NO-UNDO INITIAL ""            GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY KeepOnTop        AS LOGICAL   NO-UNDO INITIAL FALSE         GET. PRIVATE SET.
@@ -42,7 +45,8 @@ CLASS tablescope.Preferences:
             THIS-OBJECT:DarkMode     = JsonReader:GetFlag(oSaved, "darkMode") EQ TRUE
             THIS-OBJECT:HideInactive = JsonReader:GetFlag(oSaved, "hideInactive") EQ TRUE
             THIS-OBJECT:KeepOnTop    = JsonReader:GetFlag(oSaved, "keepOnTop") EQ TRUE
-            THIS-OBJECT:TableOnly    = JsonReader:GetFlag(oSaved, "tableOnly") EQ TRUE.
+            THIS-OBJECT:TableOnly    = JsonReader:GetFlag(oSaved, "tableOnly") EQ TRUE
+            THIS-OBJECT:IndexActivity = JsonReader:GetFlag(oSaved, "indexActivity") EQ TRUE.
 
         cValue = JsonReader:GetText(oSaved, "windowPlace").
         IF IsPlace(cValue) THEN THIS-OBJECT:WindowPlace = cValue.
@@ -69,6 +73,11 @@ CLASS tablescope.Preferences:
     METHOD PUBLIC VOID SetHideInactive ( INPUT plHide AS LOGICAL ):
         THIS-OBJECT:HideInactive = plHide.
         oSettings:SetProperty("prefs", "hideInactive", plHide).
+    END METHOD.
+
+    METHOD PUBLIC VOID SetIndexActivity ( INPUT plShow AS LOGICAL ):
+        THIS-OBJECT:IndexActivity = plShow.
+        oSettings:SetProperty("prefs", "indexActivity", plShow).
     END METHOD.
 
     METHOD PUBLIC VOID SetPageSize ( INPUT piSize AS INTEGER ):

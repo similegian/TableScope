@@ -873,4 +873,120 @@ CLASS MonitorWindowTest:
             System.Reflection.BindingFlags:NonPublic), System.Reflection.BindingFlags)):Invoke(poControl, oArgs).
     END METHOD.
 
+    @Test.
+    METHOD PUBLIC VOID OpensATableToItsIndexes():
+        Assert:IsFalse(IsVisible("index-activity")).
+        OpenIndexed().
+        Assert:IsTrue(IsVisible("index-activity")).
+        CAST(Windows:FindControl(oForm, "index-activity"), CheckBox):Checked = TRUE.
+        AnswerSessions().
+        AnswerIndexes().
+        AnswerStats("a:7:0:0:0/name=0x/pk=5,b:0:0:0:0/pk=0").
+        Assert:Equals(2, oGrid:RowCount).
+        oGrid:CurrentCell = oGrid:Rows[0]:Cells[1].
+        RaiseKey(Keys:Enter).
+        Assert:Equals("Indexes of a shown", Announcer:LastText).
+        Assert:Equals(5, oGrid:RowCount).
+        Assert:Equals("pk (pu)|5|id|||", GetRow(1)).
+        /* The mark spelt out */
+        Assert:Equals("pk (pu)" + CHR(10) + "primary, unique", oGrid:Rows[1]:Cells[1]:ToolTipText).
+        Assert:Equals("id", oGrid:Rows[1]:Cells[3]:ToolTipText).
+        Assert:Equals("name", oGrid:Rows[2]:Cells[1]:ToolTipText).
+        Assert:Equals("name|not counted|name, town|||", GetRow(2)).
+        Assert:Equals("1 index is not counted (see -indexrangesize)|||||", GetRow(3)).
+        Assert:Equals("b|-|-|-|-|-", GetRow(4)).
+        /* Their texts are written over several columns */
+        Draw().
+        Windows:PressIn(oForm, "theme").
+        Draw().
+        Windows:PressIn(oForm, "theme").
+        /* Indexes have no pins */
+        oGrid:CurrentCell = oGrid:Rows[1]:Cells[1].
+        RaiseKey(Keys:Space).
+        RaiseKey(Keys:Enter).
+        Assert:Equals(5, oGrid:RowCount).
+        Assert:IsFalse(oApp:Marks:IsPinned("pk (pu)")).
+        /* Open tables stay open */
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        AnswerStats("a:8:0:0:0/name=0x/pk=6,b:0:0:0:0/pk=0").
+        Assert:Equals("pk (pu)|6|id|||", GetRow(1)).
+        /* A narrow window has no room for the fields */
+        oForm:Width = 460.
+        Assert:Equals("name|n/a||||", GetRow(2)).
+        Assert:Equals("name" + CHR(10) + "Fields: name, town", oGrid:Rows[2]:Cells[1]:ToolTipText).
+        /* One tooltip for both */
+        Assert:Equals("pk (pu)" + CHR(10) + "primary, unique" + CHR(10) + "Fields: id", oGrid:Rows[1]:Cells[1]:ToolTipText).
+        Assert:Equals(oGrid:Rows[1]:Cells[1]:ToolTipText, oGrid:Rows[1]:Cells[2]:ToolTipText).
+        Draw().
+        oGrid:CurrentCell = oGrid:Rows[0]:Cells[1].
+        RaiseKey(Keys:Enter).
+        Assert:Equals(2, oGrid:RowCount).
+        /* Without the toggle, the rows do not open, and nothing is left of it */
+        RaiseKey(Keys:Enter).
+        CAST(Windows:FindControl(oForm, "options"), CheckBox):Checked = TRUE.
+        CAST(Windows:FindControl(oForm, "index-activity"), CheckBox):Checked = FALSE.
+        Assert:Equals(2, oGrid:RowCount).
+        Assert:Equals("a|8|-|-|-|8", GetRow(0)).
+        Assert:Equals(0, oGrid:Rows[0]:Cells[1]:Style:Padding:Left).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID SaysThatATableHasNoIndexReads():
+        OpenIndexed().
+        CAST(Windows:FindControl(oForm, "index-activity"), CheckBox):Checked = TRUE.
+        AnswerSessions().
+        AnswerStats("b:3:0:0:0/pk=0").
+        oApp:Monitor:ToggleSection("b").
+        Assert:Equals("Loading indexes...|||||", GetRow(1)).
+        oServer:RefuseWith("indexes", "http", 500).
+        Assert:Equals("The indexes could not be loaded.|||||", GetRow(1)).
+        Assert:IsTrue(Windows:ShowsText(oForm, "Could not load the indexes. The server answered with an error (500).")).
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        AnswerIndexes().
+        AnswerStats("b:3:0:0:0/pk=0").
+        Assert:Equals("pk (u)|-||||", GetRow(1)).
+        CAST(Windows:FindControl(oForm, "hide-inactive"), CheckBox):Checked = TRUE.
+        Assert:Equals("No index reads|||||", GetRow(1)).
+        /* Rows that were of an index are tables again */
+        oApp:Monitor:ToggleSection("b").
+        Assert:Equals(1, oGrid:RowCount).
+        Assert:Equals("b|3|-|-|-|3", GetRow(0)).
+        /* Only unique, and only primary */
+        oApp:Monitor:Refresh().
+        AnswerSessions().
+        AnswerStats("b:3:0:0:0/pk=1,c:1:0:0:0/first=1").
+        oApp:Monitor:ToggleSection("b").
+        oApp:Monitor:ToggleSection("c").
+        Assert:Equals("pk (u)" + CHR(10) + "unique", oGrid:Rows[1]:Cells[1]:ToolTipText).
+        Assert:Equals("first (p)|1||||", GetRow(3)).
+        Assert:Equals("first (p)" + CHR(10) + "primary", oGrid:Rows[3]:Cells[1]:ToolTipText).
+    END METHOD.
+
+    /* The same screen, but the server tells the reads of the indexes */
+    METHOD PRIVATE VOID OpenIndexed():
+        oApp:Connector:ShowDatabases().
+        oServer:Answer("databases", "~{'databases':[~{'db_id':'sales','label':'Sales','index_activity':true~}]~}").
+        /* The only one opens by itself */
+        IF oApp:Monitor:Loading THEN AnswerSessions().
+        oApp:Monitor:UpdateView().
+    END METHOD.
+
+    METHOD PRIVATE VOID AnswerIndexes():
+        oServer:Answer("indexes", "~{'tables':["
+            + "~{'table_name':'a','indexes':[~{'index_name':'name','fields':['name','town']~},"
+            + "~{'index_name':'pk','primary':true,'unique':true,'fields':['id']~}]~},"
+            + "~{'table_name':'b','indexes':[~{'index_name':'pk','unique':true~}]~},"
+            + "~{'table_name':'c','indexes':[~{'index_name':'first','primary':true~}]~}]~}").
+    END METHOD.
+
+    /* As on screen, so that the painting of the rows runs */
+    METHOD PRIVATE VOID Draw():
+        DEFINE VARIABLE oPicture AS System.Drawing.Bitmap NO-UNDO.
+        oPicture = NEW System.Drawing.Bitmap(oGrid:Width, oGrid:Height).
+        oGrid:DrawToBitmap(oPicture, NEW System.Drawing.Rectangle(0, 0, oGrid:Width, oGrid:Height)).
+        oPicture:Dispose().
+    END METHOD.
+
 END CLASS.

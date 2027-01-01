@@ -7,6 +7,7 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 CLASS TestApp:
 
     {tablescope/ttRow.i &access="PRIVATE" &name="ttRow"}
+    {tablescope/ttIndex.i &access="PRIVATE" &name="ttIndex"}
 
     DEFINE PUBLIC PROPERTY FileName    AS CHARACTER       NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY Settings    AS Settings        NO-UNDO GET. PRIVATE SET.
@@ -65,6 +66,44 @@ CLASS TestApp:
         RETURN ?.
     END METHOD.
 
+    /* The same, but the server tells the reads of the indexes of the first database */
+    METHOD PUBLIC VOID OpenIndexedMonitor():
+        THIS-OBJECT:Connector:ConnectServer(AddServer("alpha")).
+        THIS-OBJECT:Server:Answer("health", "~{'status':'ok','version':'1'~}").
+        THIS-OBJECT:Server:Answer("databases", "~{'databases':[~{'db_id':'sales','label':'Sales','index_activity':true~},"
+            + "~{'db_id':'stock','label':'Stock','index_activity':true~}]~}").
+        THIS-OBJECT:Connector:ChooseDatabase("sales").
+        AnswerSessions().
+        THIS-OBJECT:Monitor:Open().
+    END METHOD.
+
+    /* Table a has the indexes pk and name, table b has one, and table c none */
+    METHOD PUBLIC VOID AnswerIndexes():
+        THIS-OBJECT:Server:Answer("indexes", "~{'tables':["
+            + "~{'table_name':'a','indexes':[~{'index_name':'name','fields':['name','town']~},"
+            + "~{'index_name':'pk','primary':true,'unique':true,'fields':['id']~}]~},"
+            + "~{'table_name':'b','indexes':[~{'index_name':'pk','unique':true~}]~},"
+            + "~{'table_name':'c','indexes':[]~}]~}").
+    END METHOD.
+
+    /* The indexes of a table as shown, such as "pk (p)(u) 5 [id], name 0 [name, town]", and then the note and how many are not
+       counted, if there are any. Reads that are unknown are ?, and not counted ones - */
+    METHOD PUBLIC CHARACTER GetSection ( INPUT pcTable AS CHARACTER ):
+        DEFINE VARIABLE cShown      AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cNote       AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE iNotCounted AS INTEGER   NO-UNDO.
+        THIS-OBJECT:Monitor:GetSection(pcTable, OUTPUT TABLE ttIndex, OUTPUT cNote, OUTPUT iNotCounted).
+        FOR EACH ttIndex BY ttIndex.position:
+            cShown = cShown + (IF cShown EQ "" THEN "" ELSE ", ") + ttIndex.index_name
+                + (IF ttIndex.is_primary AND ttIndex.is_unique THEN " (pu)" ELSE IF ttIndex.is_primary THEN " (p)"
+                   ELSE IF ttIndex.is_unique THEN " (u)" ELSE "") + " "
+                + (IF NOT ttIndex.counted THEN "-" ELSE IF ttIndex.reads EQ ? THEN "?" ELSE STRING(ttIndex.reads))
+                + " [" + ttIndex.field_names + "]".
+        END.
+        RETURN cShown + (IF cNote EQ "" THEN "" ELSE " " + cNote)
+            + (IF iNotCounted EQ 0 THEN "" ELSE SUBSTITUTE(" &1 not counted", iNotCounted)).
+    END METHOD.
+
     /* A server with two databases and two sessions, on the monitor screen. Nothing is loaded yet */
     METHOD PUBLIC VOID OpenMonitor():
         THIS-OBJECT:Connector:ConnectServer(AddServer("alpha")).
@@ -80,17 +119,29 @@ CLASS TestApp:
             + "~{'session_id':8,'username':'','started_at':'2024-03-01T09:00:00.200Z'~}]~}").
     END METHOD.
 
-    /* Tables as name:reads:creates:updates:deletes. With a sixth part they are not counted */
+    /* Tables as name:reads:creates:updates:deletes. With a sixth part they are not counted. Reads of their indexes can follow,
+       such as "a:5:0:0:0/pk=5/name=0x", where an x says that the index is not counted */
     METHOD PUBLIC STATIC LONGCHAR BuildStats ( INPUT pcTables AS CHARACTER, INPUT pcMore AS CHARACTER ):
-        DEFINE VARIABLE cJson  AS CHARACTER NO-UNDO.
-        DEFINE VARIABLE cTable AS CHARACTER NO-UNDO.
-        DEFINE VARIABLE i      AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE cJson    AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cTable   AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cIndexes AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cIndex   AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE i        AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE k        AS INTEGER   NO-UNDO.
         DO i = 1 TO NUM-ENTRIES(pcTables):
-            cTable = ENTRY(i, pcTables).
-            cJson  = cJson + (IF i EQ 1 THEN "" ELSE ",") + SUBSTITUTE(
-                "~{'table_name':'&1','reads':&2,'creates':&3,'updates':&4,'deletes':&5&6~}",
+            cTable   = ENTRY(1, ENTRY(i, pcTables), "/").
+            cIndexes = "".
+            DO k = 2 TO NUM-ENTRIES(ENTRY(i, pcTables), "/"):
+                cIndex   = ENTRY(k, ENTRY(i, pcTables), "/").
+                cIndexes = cIndexes + (IF k EQ 2 THEN "" ELSE ",") + SUBSTITUTE("~{'index_name':'&1','reads':&2&3~}",
+                    ENTRY(1, cIndex, "="), TRIM(ENTRY(2, cIndex, "="), "x"),
+                    (IF cIndex MATCHES "*x" THEN ",'counted':false" ELSE "")).
+            END.
+            cJson = cJson + (IF i EQ 1 THEN "" ELSE ",") + SUBSTITUTE(
+                "~{'table_name':'&1','reads':&2,'creates':&3,'updates':&4,'deletes':&5&6",
                 ENTRY(1, cTable, ":"), ENTRY(2, cTable, ":"), ENTRY(3, cTable, ":"), ENTRY(4, cTable, ":"), ENTRY(5, cTable, ":"),
-                (IF NUM-ENTRIES(cTable, ":") GT 5 THEN ",'counted':false" ELSE "")).
+                (IF NUM-ENTRIES(cTable, ":") GT 5 THEN ",'counted':false" ELSE ""))
+                + (IF cIndexes EQ "" THEN "" ELSE ",'indexes':[" + cIndexes + "]") + "~}".
         END.
         RETURN "~{'timestamp':'2024-03-01T14:22:00Z'" + pcMore + ",'tables':[" + cJson + "]~}".
     END METHOD.
