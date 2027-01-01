@@ -1,5 +1,6 @@
 /* Keeps the response instead of sending it, because there is no web server */
 
+USING OpenEdge.Core.Assert.
 USING OpenEdge.Net.HTTP.StatusCodeEnum.
 USING Progress.Json.ObjectModel.JsonObject.
 
@@ -10,6 +11,8 @@ CLASS TestableHandler INHERITS TableScopeHandler:
     DEFINE PUBLIC PROPERTY Body AS JsonObject NO-UNDO
         GET.
         PRIVATE SET.
+
+    DEFINE PRIVATE VARIABLE iStatus AS INTEGER NO-UNDO.
 
     /* What happens while the handler reads the counters */
     DEFINE PUBLIC PROPERTY Resets AS INTEGER NO-UNDO
@@ -31,22 +34,29 @@ CLASS TestableHandler INHERITS TableScopeHandler:
         ( INPUT pcUriTemplate AS CHARACTER,
           INPUT pcDbId        AS CHARACTER,
           INPUT pcQuery       AS CHARACTER ):
-        RETURN THIS-OBJECT:HandleGet(NEW FakeWebRequest(pcUriTemplate, pcDbId, pcQuery)).
+        RETURN SentStatus(THIS-OBJECT:HandleGet(NEW FakeWebRequest(pcUriTemplate, pcDbId, pcQuery))).
     END METHOD.
 
     METHOD PUBLIC INTEGER NotAllowed():
-        RETURN THIS-OBJECT:HandleNotAllowedMethod(NEW FakeWebRequest("/api/health", "", "")).
+        RETURN SentStatus(THIS-OBJECT:HandleNotAllowedMethod(NEW FakeWebRequest("/api/health", "", ""))).
     END METHOD.
 
     METHOD PUBLIC INTEGER Fail ( INPUT poError AS Progress.Lang.Error ):
-        RETURN THIS-OBJECT:HandleException(poError, NEW FakeWebRequest("/api/health", "", "")).
+        RETURN SentStatus(THIS-OBJECT:HandleException(poError, NEW FakeWebRequest("/api/health", "", ""))).
     END METHOD.
 
-    METHOD OVERRIDE PROTECTED INTEGER WriteJsonResponse
+    /* The handler has to return 0, or PASOE tries to send a second response */
+    METHOD PRIVATE INTEGER SentStatus ( INPUT piReturned AS INTEGER ):
+        Assert:Equals(0, piReturned).
+        RETURN iStatus.
+    END METHOD.
+
+    METHOD OVERRIDE PROTECTED VOID SendJson
         ( INPUT oBody   AS JsonObject,
           INPUT eStatus AS StatusCodeEnum ):
-        THIS-OBJECT:Body = oBody.
-        RETURN INTEGER(eStatus).
+        ASSIGN
+            THIS-OBJECT:Body = oBody
+            iStatus          = INTEGER(eStatus).
     END METHOD.
 
 END CLASS.
