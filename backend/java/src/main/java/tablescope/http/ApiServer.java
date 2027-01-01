@@ -104,15 +104,17 @@ public final class ApiServer implements AutoCloseable {
             }
 
             String method = exchange.getRequestMethod();
+            boolean allowedHost = isAllowedHost(exchange.getRequestHeaders().getFirst("Host"));
             // Browsers may ask first whether the app may use this address
-            if (allowed && method.equals("OPTIONS") && exchange.getRequestHeaders().containsKey("Access-Control-Request-Method")) {
+            if (allowedHost && allowed && method.equals("OPTIONS")
+                    && exchange.getRequestHeaders().containsKey("Access-Control-Request-Method")) {
                 headers.set("Access-Control-Allow-Methods", "GET");
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
 
             Answer answer;
-            if (!isAllowedHost(exchange.getRequestHeaders().getFirst("Host"))) {
+            if (!allowedHost) {
                 answer = Answer.error(403, "Host name not allowed. See allowed.hosts in the settings");
             } else if (method.equals("GET")) {
                 answer = get(exchange);
