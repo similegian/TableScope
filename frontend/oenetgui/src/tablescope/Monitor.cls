@@ -8,6 +8,8 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     {tablescope/ttRow.i &access="PRIVATE" &name="ttRow"}
+    {tablescope/ttIndex.i &access="PRIVATE" &name="ttIndex"}
+    {tablescope/ttIndex.i &access="PRIVATE" &name="ttReads"}
 
     DEFINE PRIVATE VARIABLE oServers     AS Servers       NO-UNDO.
     DEFINE PRIVATE VARIABLE oSelection   AS Selection     NO-UNDO.
@@ -20,6 +22,13 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     DEFINE PRIVATE VARIABLE iStatsAttempt    AS INTEGER   NO-UNDO.
     DEFINE PRIVATE VARIABLE lLoadingSessions AS LOGICAL   NO-UNDO.
     DEFINE PRIVATE VARIABLE lLoadingStats    AS LOGICAL   NO-UNDO.
+    DEFINE PRIVATE VARIABLE iIndexAttempt    AS INTEGER   NO-UNDO.
+    DEFINE PRIVATE VARIABLE iBaselineAttempt AS INTEGER   NO-UNDO.
+    DEFINE PRIVATE VARIABLE lLoadingIndexes  AS LOGICAL   NO-UNDO.
+    /* The server and database that the indexes are of */
+    DEFINE PRIVATE VARIABLE cIndexServer     AS CHARACTER NO-UNDO.
+    DEFINE PRIVATE VARIABLE cIndexDatabase   AS CHARACTER NO-UNDO.
+    DEFINE PRIVATE VARIABLE oIndexes         AS IndexList NO-UNDO.
     /* The start of the session that was asked for */
     DEFINE PRIVATE VARIABLE cAskedStart      AS CHARACTER NO-UNDO.
     /* What the activity is of */
@@ -30,6 +39,20 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     DEFINE PUBLIC PROPERTY View  AS TableView  NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY Marks AS TableMarks NO-UNDO GET. PRIVATE SET.
+
+    /* Why the names of the indexes could not be loaded, or blank */
+    DEFINE PUBLIC PROPERTY IndexError AS CHARACTER NO-UNDO GET. PRIVATE SET.
+
+    /* The chosen database tells the reads of its indexes */
+    DEFINE PUBLIC PROPERTY IndexSupported AS LOGICAL NO-UNDO
+        GET():
+            RETURN JsonReader:GetFlag(oSelection:GetDatabase(), "index_activity") EQ TRUE.
+        END GET.
+    /* The user wants them, and they can be had */
+    DEFINE PUBLIC PROPERTY IndexActivity AS LOGICAL NO-UNDO
+        GET():
+            RETURN oPreferences:IndexActivity AND THIS-OBJECT:IndexSupported.
+        END GET.
 
     /* The rows are older than the last attempt to refresh them */
     DEFINE PUBLIC PROPERTY Stale        AS LOGICAL   NO-UNDO GET. PRIVATE SET.
@@ -68,6 +91,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             oPreferences      = poPreferences
             oFinder           = poFinder
             oActivity         = NEW Activity()
+            oIndexes          = NEW IndexList()
             THIS-OBJECT:Marks = poMarks
             THIS-OBJECT:View  = NEW TableView().
     END CONSTRUCTOR.
@@ -92,8 +116,11 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     METHOD PUBLIC VOID Close():
         CloseScreen().
         ASSIGN
-            iStatsAttempt = iStatsAttempt + 1
-            lLoadingStats = FALSE.
+            iStatsAttempt    = iStatsAttempt + 1
+            lLoadingStats    = FALSE
+            iBaselineAttempt = iBaselineAttempt + 1
+            iIndexAttempt    = iIndexAttempt + 1
+            lLoadingIndexes  = FALSE.
     END METHOD.
 
     METHOD PUBLIC VOID Refresh():
@@ -119,7 +146,77 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     METHOD PUBLIC VOID ResetBaseline():
         oActivity:ResetBaseline().
+        iBaselineAttempt = iBaselineAttempt + 1.
+        /* Also while the indexes are not shown, so that they count from now if they are switched on later */
+        IF oActivity:NeedsIndexBaseline AND THIS-OBJECT:IndexSupported THEN
+            Send(NEW Request("baseline", oSelection:DatabaseId, oSelection:SessionId, iBaselineAttempt, TRUE)).
         UpdateView().
+    END METHOD.
+
+    METHOD PUBLIC VOID ChooseIndexActivity ( INPUT plShow AS LOGICAL ):
+        oPreferences:SetIndexActivity(plShow).
+        /* The names are loaded anew when they are switched on */
+        ForgetIndexList().
+        IF NOT plShow THEN oActivity:DropIndexes().
+        UpdateView().
+        IF plShow THEN Refresh().
+    END METHOD.
+
+    METHOD PUBLIC LOGICAL IsSectionOpen ( INPUT pcTable AS CHARACTER ):
+        RETURN THIS-OBJECT:IndexActivity AND oIndexes:IsOpen(pcTable).
+    END METHOD.
+
+    METHOD PUBLIC VOID ToggleSection ( INPUT pcTable AS CHARACTER ):
+        oIndexes:Toggle(pcTable).
+        UpdateView().
+    END METHOD.
+
+    /* The indexes of a table as they are to be shown, by position. pcNote is blank, or why there are none: loading, failed,
+       unknown (the table is newer than the list), none (it has no indexes) or idle (all are hidden). Those that are not
+       counted are in piNotCounted, also if they are hidden */
+    METHOD PUBLIC VOID GetSection
+        ( INPUT  pcTable       AS CHARACTER,
+          OUTPUT TABLE FOR ttIndex,
+          OUTPUT pcNote        AS CHARACTER,
+          OUTPUT piNotCounted  AS INTEGER ):
+
+        DEFINE VARIABLE iPosition AS INTEGER NO-UNDO.
+        DEFINE VARIABLE lAny      AS LOGICAL NO-UNDO.
+
+        EMPTY TEMP-TABLE ttIndex.
+        IF NOT oIndexes:Loaded THEN DO:
+            pcNote = (IF THIS-OBJECT:IndexError EQ "" THEN "loading" ELSE "failed").
+            RETURN.
+        END.
+        IF NOT oIndexes:GetIndexes(pcTable, OUTPUT TABLE ttIndex BY-REFERENCE) THEN DO:
+            pcNote = "unknown".
+            RETURN.
+        END.
+        oActivity:GetIndexReads(pcTable, oPreferences:ComparisonWindow, OUTPUT TABLE ttReads BY-REFERENCE).
+
+        FOR EACH ttIndex:
+            lAny = TRUE.
+            FIND ttReads WHERE ttReads.index_name EQ ttIndex.index_name NO-ERROR.
+            IF AVAILABLE ttReads THEN
+                ASSIGN
+                    ttIndex.reads   = ttReads.reads
+                    ttIndex.counted = ttReads.counted.
+            IF NOT ttIndex.counted THEN piNotCounted = piNotCounted + 1.
+            /* Unknown is not the same as without reads, so those stay */
+            IF oPreferences:HideInactive AND (NOT ttIndex.counted OR ttIndex.reads EQ 0) THEN DO:
+                DELETE ttIndex.
+                NEXT.
+            END.
+            ttIndex.sort_reads = (IF NOT ttIndex.counted THEN -2 ELSE IF ttIndex.reads EQ ? THEN -1 ELSE ttIndex.reads).
+        END.
+
+        FOR EACH ttIndex BY ttIndex.sort_reads DESCENDING BY ttIndex.index_name:
+            ASSIGN
+                iPosition        = iPosition + 1
+                ttIndex.position = iPosition.
+        END.
+        IF iPosition EQ 0 THEN pcNote = (IF lAny THEN "idle" ELSE "none").
+
     END METHOD.
 
     /* ? for all sessions */
@@ -160,7 +257,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     /* After every change of the view or the marks */
     METHOD PUBLIC VOID UpdateView():
-        THIS-OBJECT:View:Update(oActivity, THIS-OBJECT:Marks, oPreferences).
+        THIS-OBJECT:View:Update(oActivity, THIS-OBJECT:Marks, oPreferences, THIS-OBJECT:IndexActivity).
         Changed:Publish().
     END METHOD.
 
@@ -183,6 +280,15 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     END METHOD.
 
     METHOD PUBLIC VOID HandleReply ( INPUT poReply AS Reply ):
+
+        IF poReply:Asked:Kind EQ "indexes" THEN DO:
+            IF poReply:Asked:Attempt EQ iIndexAttempt THEN HandleIndexes(poReply).
+            RETURN.
+        END.
+        IF poReply:Asked:Kind EQ "baseline" THEN DO:
+            IF poReply:Asked:Attempt EQ iBaselineAttempt THEN HandleBaseline(poReply).
+            RETURN.
+        END.
 
         IF poReply:Asked:Kind EQ "stats" THEN DO:
             IF poReply:Asked:Attempt EQ iStatsAttempt THEN HandleStats(poReply).
@@ -220,7 +326,60 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             cAskedStart              = oSelection:SessionStart
             THIS-OBJECT:ErrorMessage = "".
         Changed:Publish().
-        Send(NEW Request("stats", oSelection:DatabaseId, oSelection:SessionId, iStatsAttempt)).
+        LoadIndexList().
+        Send(NEW Request("stats", oSelection:DatabaseId, oSelection:SessionId, iStatsAttempt, THIS-OBJECT:IndexActivity)).
+    END METHOD.
+
+    /* Only once for a database. A failed load is tried again with the next refresh */
+    METHOD PRIVATE VOID LoadIndexList():
+        IF NOT THIS-OBJECT:IndexActivity OR oIndexes:Loaded OR lLoadingIndexes THEN RETURN.
+        ASSIGN
+            iIndexAttempt          = iIndexAttempt + 1
+            lLoadingIndexes        = TRUE
+            THIS-OBJECT:IndexError = "".
+        Send(NEW Request("indexes", oSelection:DatabaseId, ?, iIndexAttempt)).
+    END METHOD.
+
+    METHOD PRIVATE VOID ForgetIndexList():
+        oIndexes:Clear().
+        ASSIGN
+            iIndexAttempt          = iIndexAttempt + 1
+            lLoadingIndexes        = FALSE
+            THIS-OBJECT:IndexError = "".
+    END METHOD.
+
+    METHOD PRIVATE VOID HandleIndexes ( INPUT poReply AS Reply ):
+        lLoadingIndexes = FALSE.
+        IF NOT poReply:Succeeded THEN
+            THIS-OBJECT:IndexError = "Could not load the indexes. " + poReply:DescribeFailure().
+        ELSE IF NOT TakeIndexList(poReply:Body) THEN
+            THIS-OBJECT:IndexError = "Could not load the indexes. " + NEW Reply(poReply:Asked, "invalid", 0):DescribeFailure().
+        UpdateView().
+    END METHOD.
+
+    METHOD PRIVATE LOGICAL TakeIndexList ( INPUT poBody AS JsonObject ):
+        oIndexes:SetList(poBody).
+        RETURN TRUE.
+        CATCH oError AS Progress.Lang.Error:
+            RETURN FALSE.
+        END CATCH.
+    END METHOD.
+
+    /* Without it, the indexes show nothing since the reset, until the next one */
+    METHOD PRIVATE VOID HandleBaseline ( INPUT poReply AS Reply ):
+
+        DEFINE VARIABLE cStart AS CHARACTER NO-UNDO.
+
+        IF NOT poReply:Succeeded THEN RETURN.
+        cStart = JsonReader:GetText(poReply:Body, "session_started_at").
+        IF poReply:Asked:SessionId NE ? AND cStart NE ? AND oSelection:SessionStart NE ? AND cStart NE oSelection:SessionStart THEN RETURN.
+        oActivity:SetIndexBaseline(poReply:Body).
+        UpdateView().
+
+        CATCH oError AS Progress.Lang.Error:
+            /* Damaged, which is the same as no answer */
+        END CATCH.
+
     END METHOD.
 
     METHOD PRIVATE VOID HandleStats ( INPUT poReply AS Reply ):
@@ -239,7 +398,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             RETURN.
         END.
 
-        IF NOT TakeCounters(poReply:Body) THEN DO:
+        IF NOT TakeCounters(poReply:Body, poReply:Asked:Indexes) THEN DO:
             Reject("Could not refresh table activity data. " + NEW Reply(poReply:Asked, "invalid", 0):DescribeFailure()).
             RETURN.
         END.
@@ -249,8 +408,8 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     END METHOD.
 
     /* Returns false if the answer is damaged. Apart from the rest, so that an error of a window does not look like one of the server */
-    METHOD PRIVATE LOGICAL TakeCounters ( INPUT poBody AS JsonObject ):
-        oActivity:SetCounters(poBody).
+    METHOD PRIVATE LOGICAL TakeCounters ( INPUT poBody AS JsonObject, INPUT plIndexes AS LOGICAL ):
+        oActivity:SetCounters(poBody, plIndexes).
         RETURN TRUE.
         CATCH oError AS Progress.Lang.Error:
             RETURN FALSE.
@@ -271,6 +430,15 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     METHOD PRIVATE VOID ClearIfOther():
         IF oSelection:Version EQ cShown THEN RETURN.
         oActivity:Clear().
+        /* The indexes are of a database, whatever the session. Open tables stay open until another one is chosen */
+        IF cIndexServer NE STRING(oServers:SelectionVersion) OR cIndexDatabase NE oSelection:DatabaseId THEN DO:
+            ForgetIndexList().
+            IF cIndexDatabase NE oSelection:DatabaseId THEN oIndexes:CloseAll().
+            ASSIGN
+                cIndexServer   = STRING(oServers:SelectionVersion)
+                cIndexDatabase = oSelection:DatabaseId.
+        END.
+        iBaselineAttempt = iBaselineAttempt + 1.
         ASSIGN
             cShown                   = oSelection:Version
             iStatsAttempt            = iStatsAttempt + 1

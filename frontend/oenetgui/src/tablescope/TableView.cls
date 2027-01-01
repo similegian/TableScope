@@ -56,7 +56,8 @@ CLASS tablescope.TableView:
     METHOD PUBLIC VOID Update
         ( INPUT poActivity    AS Activity,
           INPUT poMarks       AS TableMarks,
-          INPUT poPreferences AS Preferences ):
+          INPUT poPreferences AS Preferences,
+          INPUT plIndexes     AS LOGICAL ):
 
         DEFINE VARIABLE lHideInactive AS LOGICAL   NO-UNDO.
         DEFINE VARIABLE cSearch       AS CHARACTER NO-UNDO.
@@ -65,7 +66,7 @@ CLASS tablescope.TableView:
         DEFINE VARIABLE iRows         AS INTEGER   NO-UNDO.
         DEFINE VARIABLE i             AS INTEGER   NO-UNDO.
 
-        poActivity:GetRows(poPreferences:ComparisonWindow, OUTPUT TABLE ttRow BY-REFERENCE).
+        poActivity:GetRows(poPreferences:ComparisonWindow, plIndexes, OUTPUT TABLE ttRow BY-REFERENCE).
         poMarks:MarkRows(INPUT-OUTPUT TABLE ttRow BY-REFERENCE).
         ASSIGN
             lHideInactive               = poPreferences:HideInactive
@@ -79,7 +80,7 @@ CLASS tablescope.TableView:
             IF NOT ttRow.counted THEN THIS-OBJECT:NotCountedCount = THIS-OBJECT:NotCountedCount + 1.
 
             IF NOT ttRow.pinned
-                AND ((lHideInactive AND ttRow.metric_value[5] EQ 0)
+                AND ((lHideInactive AND ttRow.metric_value[5] EQ 0 AND NOT ttRow.index_active)
                      OR (cSearch NE "" AND INDEX(ttRow.sort_name, cSearch) EQ 0)) THEN DO:
                 DELETE ttRow.
                 NEXT.

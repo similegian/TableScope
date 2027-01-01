@@ -30,16 +30,24 @@ CLASS tablescope.ApiSource IMPLEMENTS IDataSource:
 
     METHOD PUBLIC CHARACTER BuildUrl ( INPUT poRequest AS Request ):
 
-        DEFINE VARIABLE cPath AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cPath  AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE cQuery AS CHARACTER NO-UNDO.
 
         CASE poRequest:Kind:
-            WHEN "sessions" OR WHEN "stats" THEN
-                cPath = SUBSTITUTE("/databases/&1/&2", System.Uri:EscapeDataString(poRequest:DatabaseId), poRequest:Kind).
+            WHEN "sessions" OR WHEN "indexes" OR WHEN "stats" OR WHEN "baseline" THEN
+                cPath = SUBSTITUTE("/databases/&1/&2", System.Uri:EscapeDataString(poRequest:DatabaseId),
+                    (IF poRequest:Kind EQ "baseline" THEN "stats" ELSE poRequest:Kind)).
             OTHERWISE
                 cPath = "/" + poRequest:Kind.
         END CASE.
-        IF poRequest:Kind EQ "stats" AND poRequest:SessionId NE ? THEN
-            cPath = cPath + "?session_id=" + STRING(poRequest:SessionId).
+        IF poRequest:Kind EQ "stats" OR poRequest:Kind EQ "baseline" THEN DO:
+            IF poRequest:SessionId NE ? THEN
+                cQuery = "&session_id=" + STRING(poRequest:SessionId).
+            IF poRequest:Indexes THEN
+                cQuery = cQuery + "&indexes=true".
+            IF cQuery NE "" THEN
+                cPath = cPath + "?" + SUBSTRING(cQuery, 2).
+        END.
 
         RETURN RIGHT-TRIM(cBaseUrl, "/") + "/api" + cPath.
 

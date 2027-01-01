@@ -21,7 +21,7 @@ CLASS tablescope.LocalSource IMPLEMENTS IDataSource:
         DEFINE VARIABLE oBody    AS JsonObject NO-UNDO.
         DEFINE VARIABLE lUnknown AS LOGICAL    NO-UNDO.
 
-        lUnknown = LOOKUP(poRequest:Kind, "sessions,stats") GT 0 AND NOT CONNECTED(poRequest:DatabaseId).
+        lUnknown = LOOKUP(poRequest:Kind, "sessions,indexes,stats,baseline") GT 0 AND NOT CONNECTED(poRequest:DatabaseId).
         IF NOT lUnknown THEN
             oBody = ReadBody(poRequest).
 
@@ -40,10 +40,11 @@ CLASS tablescope.LocalSource IMPLEMENTS IDataSource:
                 WHEN "health"    THEN oBody = oBuilder:GetHealth().
                 WHEN "databases" THEN oBody = ShortenLabels(oBuilder:GetDatabases()).
                 WHEN "sessions"  THEN oBody = oBuilder:GetSessions(poRequest:DatabaseId).
-                WHEN "stats"     THEN
+                WHEN "indexes"   THEN oBody = oBuilder:GetIndexes(poRequest:DatabaseId).
+                WHEN "stats" OR WHEN "baseline" THEN
                     oBody = (IF poRequest:SessionId EQ ?
-                             THEN oBuilder:GetStats(poRequest:DatabaseId)
-                             ELSE oBuilder:GetSessionStats(poRequest:DatabaseId, INTEGER(poRequest:SessionId))).
+                             THEN oBuilder:GetStats(poRequest:DatabaseId, poRequest:Indexes)
+                             ELSE oBuilder:GetSessionStats(poRequest:DatabaseId, INTEGER(poRequest:SessionId), poRequest:Indexes)).
             END CASE.
             CATCH oError AS Progress.Lang.Error:
                 oBody = ?.

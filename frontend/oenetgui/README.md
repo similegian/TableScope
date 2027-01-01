@@ -63,6 +63,7 @@ counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table).
 | F5 | Refresh |
 | F11 | Show only the table, and everything again. Escape does that too |
 | F3 | Sort by the current column of the table |
+| Enter | With Index activity on, show or hide the indexes of the current table. A click on its name does the same |
 | Space bar | Pin the current table, or unpin it |
 
 ## Settings

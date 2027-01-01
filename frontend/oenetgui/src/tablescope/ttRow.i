@@ -10,5 +10,7 @@ DEFINE {&access} TEMP-TABLE {&name} NO-UNDO
     /* If not, the zeros mean nothing */
     FIELD counted       AS LOGICAL
     FIELD pinned        AS LOGICAL
+    /* One of its indexes was read, which counts as activity too */
+    FIELD index_active  AS LOGICAL
     INDEX idx0 IS PRIMARY UNIQUE table_name
     INDEX idx1 position.

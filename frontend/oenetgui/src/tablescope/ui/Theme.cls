@@ -275,6 +275,21 @@ header,header-brand,header-text"
         oBrush:Dispose().
     END METHOD.
 
+    /* Beside a table that opens to its indexes: to the right, or down when it is open. About as large as the arrow */
+    METHOD PUBLIC VOID PaintChevron ( INPUT poGraphics AS Graphics, INPUT piLeft AS INTEGER, INPUT piMiddle AS INTEGER, INPUT plOpen AS LOGICAL ):
+        DEFINE VARIABLE oBrush AS SolidBrush NO-UNDO.
+        DEFINE VARIABLE i      AS INTEGER    NO-UNDO.
+        IF plOpen THEN DO:
+            PaintArrow(poGraphics, piLeft, piMiddle - 2, TRUE).
+            RETURN.
+        END.
+        oBrush = NEW SolidBrush(GetColor("muted")).
+        DO i = 0 TO 3:
+            poGraphics:FillRectangle(oBrush, piLeft + 2 + i, piMiddle - 3 + i, 1, 7 - 2 * i).
+        END.
+        oBrush:Dispose().
+    END METHOD.
+
     /* The title bar belongs to Windows, which has to be asked for a dark one */
     METHOD PUBLIC VOID PrepareWindow ( INPUT poWindow AS Form ):
         poWindow:Load:Subscribe(OnWindowLoad).
