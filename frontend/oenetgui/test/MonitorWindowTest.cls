@@ -287,19 +287,31 @@ CLASS MonitorWindowTest:
 
     @Test.
     METHOD PUBLIC VOID SaysWhenTheNextRefreshComes():
-        DEFINE VARIABLE dtNow AS DATETIME NO-UNDO.
-        dtNow = NOW.
+        DEFINE VARIABLE dtStart AS DATETIME NO-UNDO.
         AnswerStats("a:1:0:0:0").
-        Choose("intervals", "Every 5 seconds").
-        oApp:Monitor:Tick(ADD-INTERVAL(dtNow, 3, "seconds")).
-        Assert:IsTrue(GetText("status") MATCHES "*Auto-refresh every 5s, next in 2s").
-        oApp:Monitor:Tick(ADD-INTERVAL(dtNow, 6, "seconds")).
+        dtStart = StartCountdown().
         Assert:Equals(2, oServer:CountAsked("stats")).
+        oApp:Monitor:Tick(ADD-INTERVAL(dtStart, 3, "seconds")).
+        Assert:IsTrue(GetText("status") MATCHES "*Auto-refresh every 5s, next in 2s").
+        Assert:Equals(2, oServer:CountAsked("stats")).
+        oApp:Monitor:Tick(ADD-INTERVAL(dtStart, 6, "seconds")).
+        Assert:Equals(3, oServer:CountAsked("stats")).
         /* Not on another screen */
         Windows:PressIn(oForm, "servers").
         AnswerStats("a:1:0:0:0").
-        oApp:Monitor:Tick(ADD-INTERVAL(dtNow, 60, "seconds")).
-        Assert:Equals(2, oServer:CountAsked("stats")).
+        oApp:Monitor:Tick(ADD-INTERVAL(dtStart, 60, "seconds")).
+        Assert:Equals(3, oServer:CountAsked("stats")).
+    END METHOD.
+
+    /* Refreshes every 5 seconds from the returned time. An automatic refresh counts from the time of its tick, and not from
+       the real one, so it does not matter how slow the test is */
+    METHOD PRIVATE DATETIME StartCountdown():
+        DEFINE VARIABLE dtStart AS DATETIME NO-UNDO.
+        Choose("intervals", "Every 5 seconds").
+        dtStart = ADD-INTERVAL(NOW, 1, "minutes").
+        oApp:Monitor:Tick(dtStart).
+        AnswerStats("a:1:0:0:0").
+        RETURN dtStart.
     END METHOD.
 
     @Test.
@@ -568,12 +580,11 @@ CLASS MonitorWindowTest:
 
     @Test.
     METHOD PUBLIC VOID StartsTheCountdownAgainAfterARefresh():
-        DEFINE VARIABLE dtNow AS DATETIME NO-UNDO.
+        DEFINE VARIABLE dtStart AS DATETIME NO-UNDO.
         AnswerStats("a:9:0:0:0").
-        Choose("intervals", "Every 5 seconds").
+        dtStart = StartCountdown().
         oForm:Width = 460.
-        dtNow = ADD-INTERVAL(NOW, 3, "seconds").
-        oApp:Monitor:Tick(dtNow).
+        oApp:Monitor:Tick(ADD-INTERVAL(dtStart, 3, "seconds")).
         Assert:IsTrue(GetText("status") MATCHES "*next in 2s").
         Windows:PressIn(oForm, "refresh").
         AnswerSessions().
