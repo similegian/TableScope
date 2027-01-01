@@ -24,6 +24,11 @@ put these next to each other, and run `java -jar tablescope.jar` there:
 - `app`, optional: a copy of the folder `frontend/angular/dist/tablescope/browser`, made by `npm run build` in `frontend/angular`.
   Without it, the server has only the API
 
+## OpenEdge
+
+Tables made with SQL can have the same name if their owners differ. Only then, all but the one of `PUB` get the owner in front. So a
+new table can change the name of an older one, and take over the pins and thresholds that are saved under it.
+
 ## PostgreSQL
 
 It needs version 15 or later.
@@ -37,6 +42,8 @@ It needs version 15 or later.
 - Partitions are in the list, but the partitioned table is not, because PostgreSQL counts nothing for it. Temporary tables are not
   in the list either.
 - The counters survive a normal restart, but not a crash. `counting_since` is the time of the last reset or crash.
+  If the database has no reset time of its own, as after a crash, it is the older one of the background writer and the archiver. So
+  resetting both of those changes it too, although the tables keep their counters.
 - Resetting the statistics of a single table or index changes `counting_since` too, although the other tables keep their counters.
   PostgreSQL gives the same time for both kinds of reset.
 - With `track_counts = off`, all tables are marked as not counted. The server sees only the setting of its own sessions. If an

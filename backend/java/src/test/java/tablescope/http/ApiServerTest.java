@@ -319,9 +319,13 @@ class ApiServerTest {
 
     /** The client of the JDK does not let the tests choose the host. */
     private String statusForHost(String header) throws Exception {
+        return status("GET", header);
+    }
+
+    private String status(String method, String headers) throws Exception {
         URI url = URI.create(server.url());
         try (Socket socket = new Socket(url.getHost(), url.getPort())) {
-            socket.getOutputStream().write(("GET /api/databases HTTP/1.1\r\n" + header + "Connection: close\r\n\r\n")
+            socket.getOutputStream().write((method + " /api/databases HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
             return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8).split(" ")[1];
         }
@@ -340,6 +344,13 @@ class ApiServerTest {
         "[evil.example]", ""})
     void refusesOtherHosts(String host) throws Exception {
         assertEquals("403", statusForHost("Host: " + host + "\r\n"));
+    }
+
+    @Test
+    void refusesOtherHostsAlsoWhenBrowsersAskFirst() throws Exception {
+        String headers = "Origin: " + APP + "\r\nAccess-Control-Request-Method: GET\r\n";
+        assertEquals("204", status("OPTIONS", "Host: localhost\r\n" + headers));
+        assertEquals("403", status("OPTIONS", "Host: evil.example\r\n" + headers));
     }
 
     /** The apps give up after 10 seconds. */
