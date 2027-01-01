@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 
 import { FormatTableCellPipe } from '../../shared/pipes/format-table-cell.pipe';
-import type { IndexSection } from './monitor-table.types';
+import type { IndexDisplayRow, IndexSection } from './monitor-table.types';
 
 // The indexes of an expanded table, in a row of their own below it
 @Component({
@@ -26,11 +26,9 @@ import type { IndexSection } from './monitor-table.types';
               <tr>
                 <th scope="row">
                   {{ index.index_name }}
-                  @if (index.primary) {
-                    &ngsp;<span aria-hidden="true" title="Primary">(p)</span><span class="sr-only">, primary</span>
-                  }
-                  @if (index.unique) {
-                    &ngsp;<span aria-hidden="true" title="Unique">(u)</span><span class="sr-only">, unique</span>
+                  @if (mark(index); as mark) {
+                    &ngsp;<span aria-hidden="true" [title]="mark.meaning">({{ mark.letters }})</span
+                    ><span class="sr-only">, {{ mark.meaning }}</span>
                   }
                 </th>
                 @if (index.counted === false) {
@@ -59,4 +57,9 @@ import type { IndexSection } from './monitor-table.types';
 export class IndexRowsComponent {
   readonly tableName = input.required<string>();
   readonly section = input.required<IndexSection>();
+
+  protected mark({ primary, unique }: IndexDisplayRow): { letters: string; meaning: string } | null {
+    const kinds = [...(primary ? ['primary'] : []), ...(unique ? ['unique'] : [])];
+    return kinds.length === 0 ? null : { letters: kinds.map((kind) => kind.charAt(0)).join(''), meaning: kinds.join(', ') };
+  }
 }

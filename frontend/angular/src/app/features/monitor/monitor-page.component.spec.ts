@@ -236,7 +236,7 @@ describe('MonitorPageComponent', () => {
 
       expect(indexRows()).toEqual([
         ['Name', '40', 'Name, CustNum'],
-        ['CustNum (p), primary (u), unique', '3', 'CustNum']
+        ['CustNum (pu), primary, unique', '3', 'CustNum']
       ]);
       expect(find('button[aria-label="Indexes of customer"]').getAttribute('aria-expanded')).toBe('true');
       expect(server.indexListCount).toBe(1);
@@ -244,6 +244,15 @@ describe('MonitorPageComponent', () => {
 
       await refresh();
       expect(server.indexListCount).toBe(1);
+    });
+
+    it('marks an index that is only primary or only unique', async () => {
+      server.indexList = { customer: [{ index_name: 'CustNum', primary: true }, { index_name: 'Name', unique: true }] };
+      await open();
+      await switchOn();
+      await expand('customer');
+
+      expect(indexRows().map((row) => row[0])).toEqual(['Name (u), unique', 'CustNum (p), primary']);
     });
 
     it('is remembered', async () => {
