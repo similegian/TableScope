@@ -1,0 +1,58 @@
+package tablescope.db;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+
+/**
+ * What the server has to know about one kind of database. It returns data and not SQL, because databases count differently.
+ * The rules that all databases share are in {@link tablescope.api.Responses}.
+ */
+public interface DatabaseType {
+
+    /** By the name that the user writes in the settings. */
+    Map<String, DatabaseType> ALL = new TreeMap<>(Map.of("openedge", new OpenEdge()));
+
+    static Optional<DatabaseType> named(String name) {
+        return Optional.ofNullable(ALL.get(name));
+    }
+
+    static String names() {
+        return String.join(", ", ALL.keySet());
+    }
+
+    /** As in the API: the product, and the kind of database in the words of that product. */
+    String platform();
+
+    String kind();
+
+    /** The JDBC driver. The file is only for the message that it is missing. */
+    String driverClass();
+
+    String driverFile();
+
+    /** Options of the driver that the server needs, besides the login. */
+    Map<String, String> driverOptions();
+
+    /** Makes sure that a new connection can only read. */
+    void prepare(Connection connection) throws SQLException;
+
+    /** When the counters last started at zero, or null if the database does not know. */
+    Instant countingSince(Connection connection) throws SQLException;
+
+    /** Every table, with the counters of all sessions together. */
+    List<TableCounters> counters(Connection connection) throws SQLException;
+
+    /** Every table, with the counters of one session. Empty if the database has no counters per session. */
+    List<TableCounters> counters(Connection connection, Session session) throws SQLException;
+
+    /** The sessions of clients, without the processes of the database itself. */
+    List<Session> sessions(Connection connection) throws SQLException;
+
+    /** One of these sessions. */
+    Optional<Session> session(Connection connection, long id) throws SQLException;
+}

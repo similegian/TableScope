@@ -1,0 +1,251 @@
+package tablescope.http;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tablescope.FakeType;
+import tablescope.api.Responses;
+import tablescope.db.Database;
+import tablescope.db.Session;
+import tablescope.db.TableCounters;
+
+/** The rules of docs/api-contract.md, over HTTP. */
+class ApiServerTest {
+
+    private static final String APP = "http://localhost:4200";
+    private static final Instant CONNECTED = Instant.parse("2024-03-01T14:22:00.417Z");
+    private static final String CUSTOMER =
+            "{\"table_name\":\"customer\",\"reads\":12450,\"creates\":320,\"updates\":89,\"deletes\":12}";
+    private static final String TIME = "\"\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z\"";
+
+    private final FakeType sports = new FakeType();
+    private final FakeType other = new FakeType();
+    private final HttpClient client = HttpClient.newHttpClient();
+    private ApiServer server;
+
+    @BeforeEach
+    void start() throws IOException {
+        sports.tables = List.of(new TableCounters("customer", 12450, 320, 89, 12, true), TableCounters.notCounted("archive"));
+        sports.sessions.add(new Session(8, 7, "appuser", 12301L, "REMOTE", "192.168.1.20", CONNECTED));
+        sports.tablesOfSessions = Map.of(8L, List.of(new TableCounters("customer", 5, 1, 2, 3, true)));
+        server = new ApiServer("localhost", 0, Set.of(APP), new Responses(List.of(
+                new Database("sports2020", "Sports \"2020\"", sports, sports::connect),
+                new Database("other", "Other", other, other::connect))));
+    }
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    private HttpResponse<String> send(String method, String path, String... headers) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(server.url() + path)).method(method, BodyPublishers.noBody());
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), BodyHandlers.ofString());
+    }
+
+    private String get(String path) throws Exception {
+        HttpResponse<String> response = send("GET", path);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("application/json", response.headers().firstValue("Content-Type").orElse(""));
+        return response.body();
+    }
+
+    private void assertError(int status, String message, String path) throws Exception {
+        HttpResponse<String> response = send("GET", path);
+        assertEquals(status, response.statusCode(), path);
+        assertEquals("{\"error\":\"" + message + "\"}", response.body());
+    }
+
+    /** All but the time of the answer, which is different each time. */
+    private static String withoutTimestamp(String body) {
+        assertTrue(body.matches(".*\"timestamp\":" + TIME + ".*"), body);
+        return body.replaceFirst("\"timestamp\":" + TIME + ",?", "");
+    }
+
+    @Test
+    void healthNeedsNoDatabase() throws Exception {
+        sports.down = true;
+        other.down = true;
+        assertEquals("{\"status\":\"ok\",\"version\":\"1\",}", withoutTimestamp(get("/api/health")));
+    }
+
+    @Test
+    void listsOnlyDatabasesThatCanBeRead() throws Exception {
+        other.down = true;
+        assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports \\\"2020\\\"\",\"platform\":\"Fake\","
+                + "\"type\":\"FAKE\"}]}", get("/api/databases"));
+        sports.down = true;
+        sports.breakConnections();
+        assertEquals("{\"databases\":[]}", get("/api/databases"));
+    }
+
+    @Test
+    void addressesOfADatabaseThatIsDownAreNotFound() throws Exception {
+        sports.down = true;
+        assertError(404, "Database not found", "/api/databases/sports2020/stats");
+        assertError(404, "Database not found", "/api/databases/sports2020/stats?session_id=8");
+        assertError(404, "Database not found", "/api/databases/sports2020/sessions");
+    }
+
+    @Test
+    void readsAgainAfterARestart() throws Exception {
+        get("/api/databases/sports2020/stats");
+        sports.breakConnections();
+        get("/api/databases/sports2020/stats");
+        assertEquals(List.of(false, true), sports.open);
+    }
+
+    @Test
+    void statsOfAllSessions() throws Exception {
+        assertEquals("{\"counting_since\":\"2024-03-01T06:00:00.250Z\",\"tables\":[" + CUSTOMER
+                + ",{\"table_name\":\"archive\",\"reads\":0,\"creates\":0,\"updates\":0,\"deletes\":0,\"counted\":false}]}",
+                withoutTimestamp(get("/api/databases/sports2020/stats")));
+    }
+
+    @Test
+    void countingSinceIsLeftOutIfUnknown() throws Exception {
+        sports.since = null;
+        assertFalse(get("/api/databases/sports2020/stats").contains("counting_since"));
+    }
+
+    @Test
+    void timesAlwaysHaveTheSameForm() throws Exception {
+        sports.since = Instant.parse("2024-03-01T06:00:00Z");
+        assertTrue(get("/api/databases/sports2020/stats").contains("\"counting_since\":\"2024-03-01T06:00:00.000Z\""));
+    }
+
+    @Test
+    void readsAgainIfTheCountersAreResetMeanwhile() throws Exception {
+        Instant reset = FakeType.START.plusSeconds(60);
+        sports.nextSince.addAll(List.of(FakeType.START, reset));
+        sports.since = reset;
+        int[] reads = {0};
+        sports.whileReading = () -> reads[0]++;
+        assertTrue(get("/api/databases/sports2020/stats").contains("\"counting_since\":\"2024-03-01T06:01:00.250Z\""));
+        assertEquals(2, reads[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "?session_id=8"})
+    void isAnErrorIfTheCountersAreResetDuringBothReads(String query) throws Exception {
+        sports.nextSince.addAll(List.of(FakeType.START, FakeType.START.plusSeconds(1), FakeType.START.plusSeconds(1),
+                FakeType.START.plusSeconds(2)));
+        assertError(500, "Internal server error", "/api/databases/sports2020/stats" + query);
+    }
+
+    @Test
+    void statsOfOneSession() throws Exception {
+        assertEquals("{\"counting_since\":\"2024-03-01T06:00:00.250Z\",\"tables\":[{\"table_name\":\"customer\",\"reads\":5,"
+                + "\"creates\":1,\"updates\":2,\"deletes\":3}],\"session_started_at\":\"2024-03-01T14:22:00.417Z\"}",
+                withoutTimestamp(get("/api/databases/sports2020/stats?session_id=8")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9", "2147483648", "9223372036854775807", "99999999999999999999"})
+    void noSuchSessionIsNotAnError(String id) throws Exception {
+        assertEquals("{\"counting_since\":\"2024-03-01T06:00:00.250Z\",\"tables\":[]}",
+                withoutTimestamp(get("/api/databases/sports2020/stats?session_id=" + id)));
+    }
+
+    @Test
+    void noTablesIfTheSessionEndsMeanwhile() throws Exception {
+        sports.whileReading = sports.sessions::clear;
+        assertEquals("{\"counting_since\":\"2024-03-01T06:00:00.250Z\",\"tables\":[]}",
+                withoutTimestamp(get("/api/databases/sports2020/stats?session_id=8")));
+    }
+
+    @Test
+    void noTablesIfAnotherSessionGetsTheNumberMeanwhile() throws Exception {
+        sports.whileReading = () -> sports.sessions.set(0, new Session(8, 7, "next", null, null, null, CONNECTED.plusMillis(1)));
+        assertEquals("{\"counting_since\":\"2024-03-01T06:00:00.250Z\",\"tables\":[]}",
+                withoutTimestamp(get("/api/databases/sports2020/stats?session_id=8")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"session_id=", "session_id", "session_id=0", "session_id=-1", "session_id=+1", "session_id=1.5",
+        "session_id=abc", "session_id=1%20", "x=1&session_id=x"})
+    void refusesAnythingButAPositiveInteger(String query) throws Exception {
+        assertError(400, "Invalid session_id", "/api/databases/sports2020/stats?" + query);
+    }
+
+    @Test
+    void sessionsLeaveOutWhatIsUnknown() throws Exception {
+        sports.sessions.add(new Session(9, null, null, null, "", null, null));
+        assertEquals("{\"sessions\":[{\"session_id\":8,\"username\":\"appuser\",\"pid\":12301,\"client_type\":\"REMOTE\","
+                + "\"client_address\":\"192.168.1.20\",\"started_at\":\"2024-03-01T14:22:00.417Z\"},"
+                + "{\"session_id\":9,\"username\":null}]}", get("/api/databases/sports2020/sessions"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/api", "/api/", "/api/health/", "/api/databases/", "/api/databases/sports2020",
+        "/api/databases/sports2020/stats/", "/api/databases/sports2020/other", "/x/api/health"})
+    void unknownAddresses(String path) throws Exception {
+        assertError(404, "Not found", path);
+    }
+
+    @Test
+    void unknownDatabase() throws Exception {
+        assertError(404, "Database not found", "/api/databases/nope/stats");
+        assertError(404, "Database not found", "/api/databases/nope/sessions");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "PUT", "DELETE", "OPTIONS"})
+    void refusesOtherMethods(String method) throws Exception {
+        HttpResponse<String> response = send(method, "/api/health");
+        assertEquals(405, response.statusCode());
+        assertEquals("GET", response.headers().firstValue("Allow").orElse(""));
+        assertEquals("{\"error\":\"Method not allowed\"}", response.body());
+    }
+
+    @Test
+    void refusesHeadWithoutABody() throws Exception {
+        assertEquals(405, send("HEAD", "/api/health").statusCode());
+    }
+
+    @Test
+    void errorsRevealNothing() throws Exception {
+        sports.failure = new SQLException("Secret detail");
+        assertError(500, "Internal server error", "/api/databases/sports2020/stats");
+    }
+
+    @Test
+    void onlyAllowedOriginsGetCorsHeaders() throws Exception {
+        String header = "Access-Control-Allow-Origin";
+        assertEquals(APP, send("GET", "/api/health", "Origin", APP).headers().firstValue(header).orElse(""));
+        // Errors too, or the app could not read them
+        assertEquals(APP, send("GET", "/api/nope", "Origin", APP).headers().firstValue(header).orElse(""));
+        assertTrue(send("GET", "/api/health", "Origin", "http://evil.example").headers().firstValue(header).isEmpty());
+        assertTrue(send("GET", "/api/health").headers().firstValue(header).isEmpty());
+    }
+
+    @Test
+    void answersBrowsersThatAskFirst() throws Exception {
+        HttpResponse<String> allowed = send("OPTIONS", "/api/health", "Origin", APP, "Access-Control-Request-Method", "GET");
+        assertEquals(204, allowed.statusCode());
+        assertEquals("GET", allowed.headers().firstValue("Access-Control-Allow-Methods").orElse(""));
+        assertEquals(405, send("OPTIONS", "/api/health", "Origin", "http://evil.example", "Access-Control-Request-Method", "GET")
+                .statusCode());
+    }
+}
