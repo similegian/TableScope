@@ -29,7 +29,7 @@ For a shortcut with the icon of the app, make one to `TableScope.bat`. Then choo
 **Properties > Change Icon**.
 
 To use the environment of another app, such as its database connections, run `app\tablescope.r` with its full path in place of the
-start file of that app. It puts its own folder at the front of the `PROPATH`:
+start file of that app. It adds its own folder to the end of the `PROPATH`:
 
 ```bat
 prowin.exe -pf C:\myapp\myapp.pf -p C:\TableScope\app\tablescope.r

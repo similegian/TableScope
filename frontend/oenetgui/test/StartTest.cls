@@ -62,7 +62,7 @@ CLASS StartTest:
         Assert:Equals("other|" + cFolder, REPLACE(cResult, "~\", "/")).
         /* It was there already, so it has to stay */
         Assert:Equals("other|", cAgain).
-        Assert:Equals(cFolder + "," + REPLACE(cBefore, "~\", "/"), REPLACE(cFirst, "~\", "/")).
+        Assert:Equals(REPLACE(cBefore, "~\", "/") + "," + cFolder, REPLACE(cFirst, "~\", "/")).
         Assert:Equals(cFirst, cSecond).
         Assert:Equals(cExpected, cAfter).
     END METHOD.

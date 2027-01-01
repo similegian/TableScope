@@ -26,13 +26,15 @@ CLASS tablescope.HostSession:
         RemoveFolder().
     END METHOD.
 
-    /* Only the first entry with this folder, which is the one that was added */
+    /* Only the last entry with this folder, which is the one that was added */
     METHOD PRIVATE VOID RemoveFolder():
         DEFINE VARIABLE cRest  AS CHARACTER NO-UNDO.
         DEFINE VARIABLE iFound AS INTEGER   NO-UNDO.
         DEFINE VARIABLE i      AS INTEGER   NO-UNDO.
         IF cAddedFolder EQ "" THEN RETURN.
-        iFound = LOOKUP(cAddedFolder, PROPATH).
+        DO i = 1 TO NUM-ENTRIES(PROPATH):
+            IF ENTRY(i, PROPATH) EQ cAddedFolder THEN iFound = i.
+        END.
         IF iFound EQ 0 THEN RETURN.
         DO i = 1 TO NUM-ENTRIES(PROPATH):
             IF i NE iFound THEN cRest = cRest + "," + ENTRY(i, PROPATH).

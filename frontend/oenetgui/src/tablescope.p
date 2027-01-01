@@ -12,14 +12,14 @@ lFirst = PROGRAM-NAME(2) EQ ?.
 RUN tablescope/start.p (lFirst, cAdded).
 IF lFirst THEN QUIT.
 
-/* At the front. OpenEdge searches again at every refresh, which is slow behind the folders of another app, above all on a network */
+/* At the end, so that the files of the other app in the session are still found first */
 PROCEDURE AddOwnFolder:
     DEFINE OUTPUT PARAMETER pcAdded AS CHARACTER NO-UNDO.
     DEFINE VARIABLE cFile AS CHARACTER NO-UNDO.
     cFile = REPLACE(THIS-PROCEDURE:FILE-NAME, "~\", "/").
     FILE-INFO:FILE-NAME = SUBSTRING(cFile, 1, R-INDEX(cFile, "/")).
     IF FILE-INFO:FULL-PATHNAME EQ ? THEN RETURN.
-    PROPATH = FILE-INFO:FULL-PATHNAME + "," + PROPATH.
+    PROPATH = PROPATH + "," + FILE-INFO:FULL-PATHNAME.
     /* As OpenEdge writes it */
-    pcAdded = ENTRY(1, PROPATH).
+    pcAdded = ENTRY(NUM-ENTRIES(PROPATH), PROPATH).
 END PROCEDURE.
