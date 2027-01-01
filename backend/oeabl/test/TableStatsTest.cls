@@ -51,6 +51,13 @@ CLASS TableStatsTest:
 
     END METHOD.
 
+    /* The same names as the Java backend gives them, because pins and thresholds are saved by name */
+    @Test.
+    METHOD PUBLIC VOID AddsTheOwnerOnlyToTablesWithTheSameName():
+        AssertNames(TableStats:GetDbStats("testdb")).
+        AssertNames(TableStats:GetDbSessionStats("testdb", iMyUsr)).
+    END METHOD.
+
     /* The counters are found by record number, so this checks the calculation with a search that does not need it */
     @Test.
     METHOD PUBLIC VOID ReadsTheRecordsOfTheRightSession():
@@ -60,7 +67,7 @@ CLASS TableStatsTest:
         DEFINE VARIABLE iMine AS INTEGER          NO-UNDO.
 
         ChangeCustomers().
-        FIND _File NO-LOCK WHERE _File._File-Name = "customer".
+        FIND _File NO-LOCK WHERE _File._File-Name = "customer" AND _File._Owner = "PUB".
 
         DO iUsr = 1 TO iMyUsr + 1:
             iRead = Counters(TableStats:GetDbSessionStats("testdb", iUsr), "customer").
@@ -91,6 +98,29 @@ CLASS TableStatsTest:
         Assert:IsTrue(TableStats:GetCountingSince("testdb") GT dtBefore).
         iNow = Counters(TableStats:GetDbStats("testdb"), "customer").
         Assert:Equals(INT64(0), iNow[2]).
+
+    END METHOD.
+
+    METHOD PRIVATE VOID AssertNames ( INPUT phTables AS HANDLE ):
+
+        DEFINE VARIABLE hQuery AS HANDLE    NO-UNDO.
+        DEFINE VARIABLE cNames AS CHARACTER NO-UNDO.
+
+        CREATE QUERY hQuery.
+        hQuery:SET-BUFFERS(phTables:DEFAULT-BUFFER-HANDLE).
+        hQuery:QUERY-PREPARE("FOR EACH ttTableStats BY table_name").
+        hQuery:QUERY-OPEN().
+        DO WHILE hQuery:GET-NEXT():
+            cNames = cNames + " " + phTables:DEFAULT-BUFFER-HANDLE::table_name.
+        END.
+        Assert:Equals(" ARCHIVE.INVOICE customer idle outside SALES.CUSTOMER SALES.INVOICE", cNames).
+
+        Assert:IsTrue (IsCounted(phTables, "customer")).
+        Assert:IsFalse(IsCounted(phTables, "SALES.CUSTOMER")).
+
+        FINALLY:
+            DELETE OBJECT hQuery NO-ERROR.
+        END FINALLY.
 
     END METHOD.
 

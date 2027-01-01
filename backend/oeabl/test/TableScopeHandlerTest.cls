@@ -51,7 +51,7 @@ CLASS TableScopeHandlerTest:
         AssertUtc(oHandler:Body:GetCharacter("timestamp")).
         AssertUtcExact(oHandler:Body:GetCharacter("counting_since")).
         Assert:IsFalse(oHandler:Body:Has("session_started_at")).
-        Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+        Assert:Equals(6, oHandler:Body:GetJsonArray("tables"):Length).
 
         oTable = FindTable("customer").
         Assert:IsTrue(oTable:GetInt64("reads")   GE 0).
@@ -91,7 +91,7 @@ CLASS TableScopeHandlerTest:
         DEFINE VARIABLE cStartedAt AS CHARACTER NO-UNDO.
 
         Assert:Equals(200, GetSessionStats(STRING(iMySession))).
-        Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+        Assert:Equals(6, oHandler:Body:GetJsonArray("tables"):Length).
 
         /* Clients compare it with the list of sessions */
         cStartedAt = oHandler:Body:GetCharacter("session_started_at").
@@ -155,7 +155,7 @@ CLASS TableScopeHandlerTest:
         Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "")).
         /* Fails for the time before the reset, which is too old */
         AssertUtcExact(oHandler:Body:GetCharacter("counting_since")).
-        Assert:Equals(3, oHandler:Body:GetJsonArray("tables"):Length).
+        Assert:Equals(6, oHandler:Body:GetJsonArray("tables"):Length).
     END METHOD.
 
     @Test.
