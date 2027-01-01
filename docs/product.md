@@ -66,6 +66,24 @@ All figures are changes since a baseline, never raw counters.
 - The CSV export contains the rows as shown, on all pages. Its name says which server, database, window and session it is from, and
   whether the data was stale. Its headings are for people, as on the screen, not for programs.
 
+### Index activity
+
+Shows which indexes an action read. It is what the database did with an index since the baseline, not how often a query chose it:
+OpenEdge does not count that. So the app never calls it "index usage".
+
+- An **Index activity** toggle, off the first time and then remembered. It is only shown if the server supports it for the database.
+- Off: no index data is requested and rows cannot be expanded, so refreshes cost no more than without it.
+- On: each table row expands to its indexes: name with (p) and (u) marks, Reads, then fields. Sorted by Reads, highest first.
+- Session, window, Refresh, Reset and Hide Inactive apply to indexes as to tables.
+- With Hide Inactive on, indexes without reads are left out. A table with none left says "No index reads".
+- A table with index reads but no table activity counts as active, only while the toggle is on.
+- Indexes that are not counted say "not counted". The section says how many there are, even if they are hidden.
+- Several sections can be open. They stay open until another database is chosen or the app closes. There is no "expand all".
+- Reset reads the index counters once even if the toggle is off.
+- Without earlier numbers to compare with, for example with Since Last Refresh just after switching the toggle on, it shows "…".
+- The names and fields of the indexes are loaded when the toggle is switched on.
+- There is no index search, and no pins, thresholds or CSV export for indexes. The CSV export does not change.
+
 ### Refreshing
 
 - Manual, or every 3, 5, 10 or 30 seconds.
@@ -94,6 +112,7 @@ It behaves as above, except for this:
 - It can show only the table. Stale data, errors and restarts of the database are still shown, and also whether a filter or a
   session limits what is there, including Hide Inactive. How many tables are not counted is only shown with everything else.
 - The API always has to be at `/api` below the base URL of a server. The web app can use another path.
+- When it is narrow, the fields of an index are a tooltip.
 - The title shows how many tables have a critical value, so that the taskbar tells it when another app covers the window.
 - Times are always in 24 hours.
 

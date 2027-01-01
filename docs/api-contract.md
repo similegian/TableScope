@@ -38,6 +38,7 @@ The databases that the server can read now. The list may be empty.
 | `label` | Yes | Name to show |
 | `host`, `platform` | No | Shown to the user |
 | `type` | No | Kind of database, in the words of the platform. OpenEdge gives its `DBTYPE`, which is `"PROGRESS"` for its own databases |
+| `index_activity` | No | `true` if the server can tell the reads of this database's indexes, see [index activity](#index-activity). Left out otherwise |
 | `unavailable_db_ids` | No | Beside `databases`: the IDs of the databases that the server knows but cannot read now, for example because they have stopped. Left out if there are none. None of them is in `databases`. Without it, clients take a database that is not in the list for one that was removed |
 
 ## `GET /api/databases/{db_id}/stats`
@@ -96,6 +97,55 @@ per session.
 | `client_type` | No | For example `"REMOTE"` |
 | `client_address` | No | Network address that the client connected from. Tells apart sessions that share a user name |
 | `started_at` | No | When it connected. Clients use it to tell apart sessions that had the same number, so send it if possible, with milliseconds if the database knows them |
+
+## Index activity
+
+The reads from each index, for databases with `index_activity`. The names are a request of their own, because they hardly ever
+change and are large.
+
+### `GET /api/databases/{db_id}/indexes`
+
+The indexes of every table. The server does not sort them.
+
+```json
+{
+  "tables": [
+    { "table_name": "customer", "indexes": [
+      { "index_name": "CustNum", "primary": true, "unique": true, "fields": ["CustNum"] },
+      { "index_name": "Name", "fields": ["Name"] }
+    ] }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `tables` | Yes | May be empty. It is empty for a database without `index_activity` |
+| `table_name` | Yes | The same name as in the stats |
+| `indexes` | Yes | May be empty |
+| `index_name` | Yes | Unique within its table |
+| `primary`, `unique` | No | `true` if it is the primary index, or a unique one. Left out otherwise |
+| `fields` | No | Names of the indexed fields, in the order of the index |
+
+### `GET /api/databases/{db_id}/stats?indexes=true`
+
+The stats, with the reads of each index in its table. It combines with `session_id`. Without `indexes=true`, or for a database
+without `index_activity`, no table has `indexes`.
+
+```json
+{ "table_name": "customer", "reads": 12450, "creates": 320, "updates": 89, "deletes": 12,
+  "indexes": [ { "index_name": "CustNum", "reads": 12000 }, { "index_name": "Name", "reads": 0, "counted": false } ] }
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `indexes` | No | Every index of the table |
+| `index_name` | Yes | As in the list of indexes |
+| `reads` | Yes | Total since `counting_since`, for the session if there is a `session_id`. An integer of 0 or more |
+| `counted` | No | `false` if the database does not count this index. `reads` is 0 then |
+
+An index can be created or removed after the client has loaded the list. Clients show the indexes of that list, and one without
+reads in the stats as unknown, not as unused.
 
 ## Errors
 
