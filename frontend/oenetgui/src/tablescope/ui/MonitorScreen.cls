@@ -589,7 +589,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oSlimText:AutoSize    = FALSE
             /* A long name must not push the button out */
             oSlimText:AutoEllipsis = TRUE
-            oSlimText:Dock        = DockStyle:Fill
+            /* Not docked, because .NET would then give it its first size for a moment at every new text, and it would flicker */
+            oSlimText:Anchor      = CAST(Progress.Util.EnumHelper:Or(
+                                        Progress.Util.EnumHelper:Or(AnchorStyles:Top, AnchorStyles:Bottom),
+                                        Progress.Util.EnumHelper:Or(AnchorStyles:Left, AnchorStyles:Right)), AnchorStyles)
             oSlimText:Margin      = NEW Padding(0)
             oSlimText:TextAlign   = System.Drawing.ContentAlignment:MiddleLeft
             oButtons              = oTheme:CreateStack(TRUE, "bar")
