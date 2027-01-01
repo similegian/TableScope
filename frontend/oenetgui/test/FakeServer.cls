@@ -48,20 +48,28 @@ CLASS FakeServer IMPLEMENTS ISourceFinder, IDataSource:
     METHOD PUBLIC VOID Answer ( INPUT pcKind AS CHARACTER, INPUT pcJson AS LONGCHAR ):
         DEFINE VARIABLE i AS INTEGER NO-UNDO.
         i = Take(pcKind, FALSE).
-        oHandlers[i]:HandleReply(NEW Reply(oRequests[i], CAST(NEW ObjectModelParser():Parse(REPLACE(pcJson, "'", '"')), JsonObject))).
+        oHandlers[i]:HandleReply(NEW Reply(oRequests[i], ParseJson(pcJson))).
     END METHOD.
 
     /* Answers the first open request of this kind */
     METHOD PUBLIC VOID AnswerFirst ( INPUT pcKind AS CHARACTER, INPUT pcJson AS LONGCHAR ):
         DEFINE VARIABLE i AS INTEGER NO-UNDO.
         i = Take(pcKind, TRUE).
-        oHandlers[i]:HandleReply(NEW Reply(oRequests[i], CAST(NEW ObjectModelParser():Parse(REPLACE(pcJson, "'", '"')), JsonObject))).
+        oHandlers[i]:HandleReply(NEW Reply(oRequests[i], ParseJson(pcJson))).
     END METHOD.
 
     METHOD PUBLIC VOID RefuseWith ( INPUT pcKind AS CHARACTER, INPUT pcOutcome AS CHARACTER, INPUT piStatus AS INTEGER ):
         DEFINE VARIABLE i AS INTEGER NO-UNDO.
         i = Take(pcKind, FALSE).
         oHandlers[i]:HandleReply(NEW Reply(oRequests[i], pcOutcome, piStatus)).
+    END METHOD.
+
+    /* The parser only takes UTF, and some tests run without it */
+    METHOD PRIVATE JsonObject ParseJson ( INPUT pcJson AS LONGCHAR ):
+        DEFINE VARIABLE lcJson AS LONGCHAR NO-UNDO.
+        FIX-CODEPAGE(lcJson) = "UTF-8".
+        lcJson = REPLACE(pcJson, "'", '"').
+        RETURN CAST(NEW ObjectModelParser():Parse(lcJson), JsonObject).
     END METHOD.
 
     METHOD PRIVATE INTEGER Take ( INPUT pcKind AS CHARACTER, INPUT plFirst AS LOGICAL ):

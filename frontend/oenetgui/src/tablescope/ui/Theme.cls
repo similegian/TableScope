@@ -267,12 +267,22 @@ header,header-brand,header-text"
         poButton:AccessibleName = pcText.
         oToolTip:SetToolTip(poButton, pcText).
         /* .NET takes another font if this one is missing */
-        IF piSymbol GT 0 AND THIS-OBJECT:IconFont:Name EQ "Segoe MDL2 Assets" THEN
-            ASSIGN
-                poButton:Font = THIS-OBJECT:IconFont
-                poButton:Text = System.Char:ConvertFromUtf32(piSymbol).
+        IF piSymbol GT 0 AND THIS-OBJECT:IconFont:Name EQ "Segoe MDL2 Assets" THEN DO:
+            poButton:Font = THIS-OBJECT:IconFont.
+            ShowSymbol(poButton, piSymbol).
+        END.
         ELSE
             poButton:Text = pcText.
+    END METHOD.
+
+    /* The symbol must not become a CHARACTER. Only sessions with UTF-8 have it, and the app also runs in those of other apps */
+    METHOD PRIVATE VOID ShowSymbol ( INPUT poButton AS ButtonBase, INPUT piSymbol AS INTEGER ):
+        DEFINE VARIABLE oArguments AS System.Array  NO-UNDO.
+        DEFINE VARIABLE oSymbol    AS System.Object NO-UNDO.
+        oArguments = System.Array:CreateInstance(System.Type:GetType("System.Object"), 1).
+        oArguments:SetValue(BOX(piSymbol), 0).
+        oSymbol = System.Type:GetType("System.Char"):GetMethod("ConvertFromUtf32"):Invoke(?, CAST(oArguments, "System.Object[]")).
+        poButton:GetType():GetProperty("Text"):SetValue(poButton, oSymbol).
     END METHOD.
 
     /* A column of controls, or a row if plRow. Grows with its contents */

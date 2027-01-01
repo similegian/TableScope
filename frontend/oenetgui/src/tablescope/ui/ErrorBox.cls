@@ -6,6 +6,10 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 
 CLASS tablescope.ui.ErrorBox:
 
+    /* So that it is there when it is needed, even if its folder is no longer in the PROPATH */
+    METHOD PUBLIC STATIC VOID Load():
+    END METHOD.
+
     METHOD PUBLIC STATIC VOID ShowError ( INPUT poError AS Progress.Lang.Error ):
         DEFINE VARIABLE cMessage AS CHARACTER NO-UNDO.
         DEFINE VARIABLE cStack   AS CHARACTER NO-UNDO.

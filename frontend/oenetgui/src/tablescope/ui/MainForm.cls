@@ -28,11 +28,15 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
     /* ? until the window has a size */
     DEFINE PRIVATE VARIABLE lNarrow      AS LOGICAL         NO-UNDO INITIAL ?.
 
+    /* Is put back when the window is gone. Only for a window that start.p does not wait for */
+    DEFINE PUBLIC PROPERTY HostSession AS HostSession NO-UNDO GET. SET.
+
     CONSTRUCTOR PUBLIC MainForm ( INPUT poApp AS App ):
 
         DEFINE VARIABLE oContents AS Panel NO-UNDO.
 
         SUPER().
+        ErrorBox:Load().
         ASSIGN
             oApp                      = poApp
             oTheme                    = NEW Theme(oApp:Preferences)
@@ -337,6 +341,8 @@ CLASS tablescope.ui.MainForm INHERITS Progress.Windows.Form:
     METHOD PRIVATE VOID OnDisposed ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
         oApp:Connector:Changed:Unsubscribe(OnChanged).
         oApp:Monitor:Changed:Unsubscribe(OnMonitorChanged).
+        oApp:Close().
+        IF VALID-OBJECT(THIS-OBJECT:HostSession) THEN THIS-OBJECT:HostSession:Restore().
     END METHOD.
 
     METHOD PRIVATE VOID OnChanged():

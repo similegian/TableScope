@@ -88,6 +88,14 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             THIS-OBJECT:SecondsUntilRefresh = ?.
     END METHOD.
 
+    /* The app closes */
+    METHOD PUBLIC VOID Close():
+        CloseScreen().
+        ASSIGN
+            iStatsAttempt = iStatsAttempt + 1
+            lLoadingStats = FALSE.
+    END METHOD.
+
     METHOD PUBLIC VOID Refresh():
         ClearIfOther().
         IF oServers:ActiveId EQ ? OR oSelection:DatabaseId EQ ? THEN DO:

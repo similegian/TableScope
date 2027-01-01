@@ -28,6 +28,18 @@ computer, that one needs OpenEdge 12.8 too.
 For a shortcut with the icon of the app, make one to `TableScope.bat`. Then choose `TableScope.ico` from the same folder with
 **Properties > Change Icon**.
 
+To use the environment of another app, such as its database connections, run `app\tablescope.r` with its full path in place of the
+start file of that app. It puts its own folder at the front of the `PROPATH`:
+
+```bat
+prowin.exe -pf C:\myapp\myapp.pf -p C:\TableScope\app\tablescope.r
+```
+
+Another program can `RUN` it too. Closing TableScope then does not end the session. The `RUN` returns when TableScope is closed, or
+at once if the program already has an event loop of .NET. When the window closes, its folder is taken out of the `PROPATH` again.
+Meanwhile `SESSION:MULTITASKING-INTERVAL` is 0, because with another value the window is painted very slowly.
+Databases that were connected in TableScope stay connected.
+
 In the app, add a server as set up in [Deploying on PASOE](../../docs/deploy-pasoe.md). The app adds `/api` to its base URL, and
 unlike in the web app this cannot be changed.
 
@@ -97,7 +109,7 @@ their background, with the contrast that WCAG 2.1 AA asks for.
 
 | Path | What is there |
 |---|---|
-| `src/tablescope.p` | Starts the app |
+| `src/tablescope.p` | Starts the app. Adds its folder to the `PROPATH` if needed, then runs `src/tablescope/start.p` |
 | `src/tablescope/` | What the app does, without any window |
 | `src/tablescope/ui/` | The windows. They only show what the classes above say |
 | `src/tablescope/themes/` | Colours |
@@ -117,6 +129,8 @@ request, and try changes in the real app too.
 
 - **Names:** all classes are in the package `tablescope` and are compiled without a database. The compiler could mistake a name in
   the schema of a connected database for one of a class.
+- **Code pages:** the session of another app may not use UTF-8. So icons must not become a `CHARACTER`, and JSON has to be parsed from a
+  `LONGCHAR` that is fixed to UTF-8. The build runs the tests of the windows and of the server connection with and without UTF-8.
 - **Dialogs of .NET:** `ShowDialog` has to be in a `WAIT-FOR` statement, with only variables as its parameters.
 - **Errors in event handlers** have to be caught there. Otherwise they close the app.
 - **Screen readers:** a label that changes is not announced. `ui/Announcer.cls` does that. .NET only allows it after `TurnOn` has run,

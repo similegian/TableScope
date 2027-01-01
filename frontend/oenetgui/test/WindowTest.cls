@@ -34,6 +34,22 @@ CLASS WindowTest:
         OS-DELETE VALUE(cFile).
     END METHOD.
 
+    /* The build runs this class with and without UTF-8 */
+    @Test.
+    METHOD PUBLIC VOID ShowsIconsInEveryCodePage():
+        DEFINE VARIABLE oButton AS Control       NO-UNDO.
+        DEFINE VARIABLE oText   AS System.Object NO-UNDO.
+        DEFINE VARIABLE oChars  AS System.Object NO-UNDO.
+        DEFINE VARIABLE iSymbol AS INTEGER       NO-UNDO.
+        oButton = Windows:FindControl(oForm, "theme").
+        /* Not as a CHARACTER, which cannot hold the symbol without UTF-8 */
+        oText = oButton:GetType():GetProperty("Text"):GetValue(oButton).
+        oChars = System.Type:GetType("System.String"):GetMethod("ToCharArray", System.Type:EmptyTypes):Invoke(oText, ?).
+        iSymbol = System.Buffer:GetByte(CAST(oChars, System.Array), 0) + 256 * System.Buffer:GetByte(CAST(oChars, System.Array), 1).
+        /* For the dark or the light theme */
+        Assert:IsTrue(iSymbol EQ 59142 OR iSymbol EQ 59144).
+    END METHOD.
+
     @Test.
     METHOD PUBLIC VOID LeadsToTheMonitor():
         Assert:IsTrue(Windows:ShowsText(oForm, "alpha & co")).
