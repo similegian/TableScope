@@ -487,6 +487,43 @@ CLASS MonitorWindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID LoadsTheSessionsForTheList():
+        DEFINE VARIABLE oList  AS ComboBox NO-UNDO.
+        DEFINE VARIABLE iAsked AS INTEGER  NO-UNDO.
+        AnswerStats("a:9:0:0:0").
+        ASSIGN
+            oList  = CAST(Windows:FindControl(oForm, "sessions"), ComboBox)
+            iAsked = oServer:CountAsked("sessions").
+        RaiseEvent(oList, "OnMouseEnter").
+        Assert:Equals(iAsked + 1, oServer:CountAsked("sessions")).
+        oServer:Answer("sessions", "~{'sessions':[~{'session_id':7,'username':'anna'~},~{'session_id':9,'username':'new'~}]~}").
+        Assert:Equals("9 - new", oList:GetItemText(oList:Items[2])).
+
+        /* The answer comes when the list is open already */
+        oList:DroppedDown = TRUE.
+        Assert:Equals(iAsked + 2, oServer:CountAsked("sessions")).
+        RUN hover-item.p (oList:Handle:ToInt64(), 2).
+        oServer:Answer("sessions", "~{'sessions':[~{'session_id':5,'username':'later'~},~{'session_id':9,'username':'new'~}]~}").
+        Assert:IsTrue(oList:DroppedDown).
+        Assert:Equals(2, oList:SelectedIndex).
+        Assert:Equals("7 - anna", oList:GetItemText(oList:Items[1])).
+
+        /* Closed without a choice. The timer of the window does the rest */
+        oList:DroppedDown = FALSE.
+        Windows:WaitSeconds(2).
+        Assert:Equals("5 - later", oList:GetItemText(oList:Items[1])).
+        Assert:Equals("All sessions", oList:Text).
+    END METHOD.
+
+    METHOD PRIVATE VOID RaiseEvent ( INPUT poControl AS Control, INPUT pcMethod AS CHARACTER ):
+        DEFINE VARIABLE oArgs AS "System.Object[]" NO-UNDO.
+        oArgs = CAST(System.Array:CreateInstance(Progress.Util.TypeHelper:GetType("System.Object"), 1), "System.Object[]").
+        oArgs:SetValue(System.EventArgs:Empty, 0).
+        Progress.Util.TypeHelper:GetType("System.Windows.Forms.Control"):GetMethod(pcMethod, CAST(Progress.Util.EnumHelper:Or(System.Reflection.BindingFlags:Instance,
+            System.Reflection.BindingFlags:NonPublic), System.Reflection.BindingFlags)):Invoke(poControl, oArgs).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID CountsCriticalTablesInTheTitle():
         oApp:Marks:SaveRule("reads", "critical", 9).
         AnswerStats("a:9:0:0:0,b:5:0:0:0").

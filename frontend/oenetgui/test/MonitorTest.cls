@@ -241,6 +241,65 @@ CLASS MonitorTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID LoadsOnlyTheListOfSessions():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        /* It is being loaded already */
+        oApp:Monitor:LoadSessionList().
+        Assert:Equals(2, oApp:Server:CountAsked("sessions")).
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:1:0:0:0").
+
+        oApp:Monitor:LoadSessionList().
+        oApp:Monitor:LoadSessionList().
+        Assert:Equals(3, oApp:Server:CountAsked("sessions")).
+        Assert:IsFalse(oApp:Monitor:Loading).
+        oApp:Server:Answer("sessions", "~{'sessions':[~{'session_id':9,'username':'new'~}]~}").
+        Assert:Equals(1, oApp:Selection:Sessions:Length).
+        Assert:Equals(1, oApp:Server:CountAsked("stats")).
+
+        oApp:Monitor:LoadSessionList().
+        oApp:Server:RefuseWith("sessions", "timeout", 0).
+        Assert:Equals(1, oApp:Selection:Sessions:Length).
+        Assert:Equals("", oApp:Monitor:ErrorMessage).
+        Assert:IsFalse(oApp:Monitor:Stale).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID NoticesInTheListThatTheSessionHasEnded():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:AnswerSessions().
+        oApp:Monitor:ChooseSession(7).
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:2:0:0:0").
+
+        oApp:Monitor:LoadSessionList().
+        oApp:AnswerSessions().
+        Assert:Equals(2, oApp:Server:CountAsked("stats")).
+        oApp:Monitor:LoadSessionList().
+        oApp:Server:Answer("sessions", "~{'sessions':[]~}").
+        Assert:Equals(3, oApp:Server:CountAsked("stats")).
+        Assert:IsTrue(oApp:Server:GetLastRequest("stats"):SessionId EQ ?).
+    END METHOD.
+
+    /* The refresh has to go on to the activity, and not stop after the list */
+    @Test.
+    METHOD PUBLIC VOID RefreshesWhileTheListIsLoading():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:1:0:0:0").
+
+        oApp:Monitor:LoadSessionList().
+        oApp:Monitor:ChooseSession(7).
+        oApp:Server:AnswerFirst("sessions", "~{'sessions':[]~}").
+        Assert:Equals(INT64(7), oApp:Selection:SessionId).
+        oApp:AnswerSessions().
+        Assert:Equals(INT64(7), oApp:Server:GetLastRequest("stats"):SessionId).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID IgnoresRepliesToEarlierRequests():
         oApp = NEW TestApp().
         oApp:OpenMonitor().

@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-import { addServer, connectAndReachMonitor, mockServerUrl, resetMockState, restartMockDatabase, setMockOfflineOnce, tableRowTexts } from './helpers';
+import { addServer, connectAndReachMonitor, connectMockSession, mockServerUrl, resetMockState, restartMockDatabase, setMockOfflineOnce, tableRowTexts } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await resetMockState(page);
@@ -87,6 +87,41 @@ test('session filter updates table data', async ({ page }) => {
   await expect(rows.first()).toContainText('customer');
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: 'invoice' }).getByText('—')).toHaveCount(5);
+});
+
+for (const [way, approach] of [
+  ['mouse', (menu: Locator) => menu.hover()],
+  ['keyboard', (menu: Locator) => menu.focus()]
+] as const) {
+  test(`a session that connects later is listed when the user goes to the menu with the ${way}`, async ({ page }) => {
+    await connectAndReachMonitor(page);
+    const menu = page.getByRole('combobox', { name: 'Session selector' });
+    await connectMockSession(page);
+    await expect(menu.locator('option')).toHaveCount(3);
+
+    await approach(menu);
+    await expect(menu.locator('option')).toHaveText(['All sessions', '101 · sports-app', '150 · new-app', '202 · batch-user · 192.168.1.20']);
+  });
+}
+
+test('an open session menu does not change', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  // By its label, because a hidden menu has no role
+  const menu = page.locator('select[aria-label="Session selector"]');
+  await menu.focus();
+  await page.waitForLoadState('networkidle');
+  await connectMockSession(page);
+
+  const answered = page.waitForResponse('**/sessions');
+  await page.keyboard.press('Space');
+  await answered;
+  await page.waitForTimeout(300);
+  expect(await menu.evaluate((element) => element.matches(':open'))).toBe(true);
+  await expect(menu.locator('option')).toHaveCount(3);
+
+  // Takes the menu off the screen, which closes it in every browser
+  await menu.evaluate((element) => { element.style.display = 'none'; });
+  await expect(menu.locator('option')).toHaveCount(4);
 });
 
 test('reset baseline returns deltas to zero', async ({ page }) => {

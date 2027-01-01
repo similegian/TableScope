@@ -53,6 +53,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         [loading]="loading()"
         (searchTermChange)="handleSearchTermChange($event)"
         (sessionSelect)="handleSessionSelect($event)"
+        (sessionsNeeded)="loadSessionList()"
         (comparisonWindowChange)="handleComparisonWindowChange($event)"
         (hideInactiveChange)="handleHideInactiveChange($event)"
         (autoRefreshIntervalChange)="handleAutoRefreshIntervalChange($event)"
@@ -137,6 +138,8 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly sortDirectionState = signal<SortDirection>('desc');
   protected readonly thresholdPanelOpen = signal(false);
   private readonly loadingSessions = signal(false);
+  // Apart from the above, because the activity is not being loaded
+  private loadingSessionList = false;
   protected readonly hasData = computed(() => this.statsService.lastSuccessfulRefreshAt() !== null);
   protected readonly loading = computed(() => this.loadingSessions() || this.statsService.loading());
   // Goes up with every request for the sessions, and when the page closes, so that older replies can be ignored
@@ -220,6 +223,22 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected handleSessionSelect(sessionId: number | null): void {
     this.sessionStore.selectSession(sessionId);
     void this.refresh();
+  }
+
+  // Only the list, for a user who is about to look at it. If that fails, the current one stays
+  protected async loadSessionList(): Promise<void> {
+    if (this.loadingSessions() || this.loadingSessionList) {
+      return;
+    }
+
+    this.loadingSessionList = true;
+    const selectionVersion = this.sessionStore.selectionVersion();
+    const result = await this.refreshSessions();
+    this.loadingSessionList = false;
+    // The selected session has ended, so all sessions are shown now
+    if (result === 'loaded' && this.sessionStore.selectionVersion() !== selectionVersion) {
+      await this.statsService.refresh();
+    }
   }
 
   protected handleHideInactiveChange(hideInactive: boolean): void {

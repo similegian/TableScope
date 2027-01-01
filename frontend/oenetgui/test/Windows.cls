@@ -23,6 +23,16 @@ CLASS Windows:
         UNDO, THROW NEW Progress.Lang.AppError("There is no visible control " + pcName, 0).
     END METHOD.
 
+    /* Lets the timers of the windows run */
+    METHOD PUBLIC STATIC VOID WaitSeconds ( INPUT piSeconds AS INTEGER ):
+        DEFINE VARIABLE dtEnd AS DATETIME NO-UNDO.
+        dtEnd = ADD-INTERVAL(NOW, piSeconds, "seconds").
+        DO WHILE NOW LT dtEnd:
+            PROCESS EVENTS.
+            System.Threading.Thread:Sleep(50).
+        END.
+    END METHOD.
+
     METHOD PUBLIC STATIC LOGICAL ShowsText ( INPUT poControl AS Control, INPUT pcText AS CHARACTER ):
         DEFINE VARIABLE i AS INTEGER NO-UNDO.
         IF NOT poControl:Visible THEN RETURN FALSE.

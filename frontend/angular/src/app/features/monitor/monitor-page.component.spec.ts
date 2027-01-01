@@ -83,6 +83,11 @@ describe('MonitorPageComponent', () => {
     return find<HTMLSelectElement>(`select[aria-label="${CSS.escape(label)}"]`);
   }
 
+  // The user is about to open the session menu
+  function approach(): void {
+    dropDown('Session selector').dispatchEvent(new Event('pointerenter'));
+  }
+
   async function click(element: HTMLElement): Promise<void> {
     element.click();
     await fixture.whenStable();
@@ -517,6 +522,75 @@ describe('MonitorPageComponent', () => {
       await click(button('Refresh'));
       await shown('its number belongs to another one now');
       expect(texts('.metric-cell--reads .metric-value')).toEqual(['100', '—']);
+    });
+  });
+
+  describe('the session list', () => {
+    const options = 'select[aria-label="Session selector"] option';
+
+    it('is loaded when the user goes to it, without loading the activity again', async () => {
+      await open();
+      server.sessions = [...server.sessions, { session_id: 21, username: 'batch' }];
+      const { sessionsCount } = server;
+      approach();
+      // A second request would only replace the first one
+      dropDown('Session selector').dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+      expect(button('Refresh').disabled).toBe(false);
+      expect(find('.monitor-page__refresh-status').textContent).toContain('Last updated');
+
+      await shown('21 · batch');
+      expect(server.sessionsCount).toBe(sessionsCount + 1);
+      expect(server.refreshCount).toBe(1);
+
+      approach();
+      expect(server.sessionsCount).toBe(sessionsCount + 2);
+    });
+
+    it('leaves a refresh alone that is loading it already', async () => {
+      await open();
+      server.sessionsDelay = 50;
+      const { sessionsCount } = server;
+      await click(button('Refresh'));
+      approach();
+      await shown('refresh 2');
+      expect(server.sessionsCount).toBe(sessionsCount + 1);
+    });
+
+    it('stays without a message when it cannot be loaded', async () => {
+      await open();
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+      server.sessionsAreDown = true;
+      approach();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await fixture.whenStable();
+
+      expect(texts(options)).toEqual(['All sessions', '7 · app']);
+      expect(dropDown('Session selector').value).toBe('7');
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      expect(TestBed.inject(FooterService).state()?.isStale).toBe(false);
+    });
+
+    it('returns to all sessions, with their activity, when the chosen one is gone', async () => {
+      await open();
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+      server.sessions = [{ session_id: 21, username: 'batch' }];
+      approach();
+
+      await shown('refresh 3');
+      expect(server.lastSessionId).toBeNull();
+      expect(dropDown('Session selector').value).toBe('');
+    });
+
+    it('does not hold up a session that is chosen meanwhile', async () => {
+      await open();
+      server.sessionsDelay = 50;
+      approach();
+      await enter(dropDown('Session selector'), '7');
+      await shown('refresh 2');
+      expect(server.lastSessionId).toBe(7);
     });
   });
 

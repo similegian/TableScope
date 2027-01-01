@@ -7,6 +7,7 @@ const state = {
   statsRequestCount: 0,
   offlineRemaining: 0,
   countingSince: '2026-03-08T06:00:00.250Z',
+  newSessions: [],
   mode: 'default'
 };
 
@@ -116,6 +117,7 @@ function handleControl(response, payload) {
     state.statsRequestCount = 0;
     state.offlineRemaining = 0;
     state.countingSince = '2026-03-08T06:00:00.250Z';
+    state.newSessions = [];
     state.mode = 'default';
     writeJson(response, 200, { ok: true, state });
     return;
@@ -125,6 +127,12 @@ function handleControl(response, payload) {
   if (payload.action === 'restart-database') {
     state.statsRequestCount = 0;
     state.countingSince = '2026-03-08T07:00:00.417Z';
+    writeJson(response, 200, { ok: true, state });
+    return;
+  }
+
+  if (payload.action === 'connect-session') {
+    state.newSessions = [{ session_id: 150, username: 'new-app' }];
     writeJson(response, 200, { ok: true, state });
     return;
   }
@@ -190,7 +198,7 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (url.pathname === '/api/databases/sports2000/sessions') {
-    writeJson(response, 200, { sessions: defaultSessions });
+    writeJson(response, 200, { sessions: [...defaultSessions, ...state.newSessions].toSorted((a, b) => a.session_id - b.session_id) });
     return;
   }
 

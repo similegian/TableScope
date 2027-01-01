@@ -14,6 +14,15 @@ describe('SessionSelectorDropdownComponent', () => {
     return element;
   }
 
+  function labels(): string[] {
+    return [...menu().options].map((option) => option.textContent.trim());
+  }
+
+  function receive(sessions: { session_id: number; username: string }[]): void {
+    fixture.componentRef.setInput('sessions', sessions);
+    fixture.detectChanges();
+  }
+
   beforeEach(() => {
     chosen = [];
     fixture = TestBed.createComponent(SessionSelectorDropdownComponent);
@@ -64,5 +73,69 @@ describe('SessionSelectorDropdownComponent', () => {
       menu().dispatchEvent(new Event('change'));
     }
     expect(chosen).toEqual([8, null]);
+  });
+
+  describe('while it is open', () => {
+    let open: boolean;
+
+    // The tests have no real menu to open
+    function openWith(event: Event): void {
+      const matches = menu().matches.bind(menu());
+      vi.spyOn(menu(), 'matches').mockImplementation((selector) => (selector === ':open' ? open : matches(selector)));
+      menu().dispatchEvent(event);
+      open = true;
+      vi.advanceTimersByTime(500);
+    }
+
+    beforeEach(() => {
+      open = false;
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['mouse', new Event('pointerdown')],
+      ['keyboard', new KeyboardEvent('keydown', { key: ' ' })]
+    ])('keeps its entries until it is closed, when opened with the %s', (_, event) => {
+      openWith(event);
+      receive([{ session_id: 5, username: 'new' }]);
+      vi.advanceTimersByTime(500);
+      fixture.detectChanges();
+      expect(labels()).toEqual(['All sessions', '8 · appuser', '21 · batch']);
+
+      open = false;
+      vi.advanceTimersByTime(500);
+      fixture.detectChanges();
+      expect(labels()).toEqual(['All sessions', '5 · new']);
+    });
+
+    it('reports the session that the user saw, and then shows what is really selected', () => {
+      fixture.componentRef.setInput('selectedSessionId', 21);
+      fixture.detectChanges();
+      openWith(new Event('pointerdown'));
+      receive([{ session_id: 5, username: 'new' }, { session_id: 21, username: 'batch' }]);
+
+      menu().value = '8';
+      menu().dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(chosen).toEqual([8]);
+      expect(labels()).toEqual(['All sessions', '5 · new', '21 · batch']);
+      expect(menu().value).toBe('21');
+    });
+  });
+
+  it('asks for the sessions before and when it opens, but not for other keys', () => {
+    let asked = 0;
+    fixture.componentInstance.sessionsNeeded.subscribe(() => { asked += 1; });
+    for (const event of [new Event('pointerenter'), new Event('focus'), new Event('pointerdown'), new KeyboardEvent('keydown', { key: 'Enter' })]) {
+      menu().dispatchEvent(event);
+    }
+    expect(asked).toBe(4);
+
+    menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    expect(asked).toBe(4);
   });
 });

@@ -27,6 +27,8 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - A single database is opened without asking.
 - Sessions are listed with their number, user name and, if the server knows it, the address of the client. Many applications use one
   user name for everyone, so the name alone says little.
+- The list of sessions is loaded again when the user goes to it or opens it, so that a session that has just connected is there. A list
+  that is open never changes. If the answer comes later, it is shown after the list has been closed.
 - Choosing another server, database or session clears the data and starts new baselines.
 - If the selected session ends, the app returns to all sessions. A session with the same number but another start time is a
   different one.
@@ -111,8 +113,12 @@ The numbers would also change before anyone could read them. See [the load to ex
 
 **The server sends all tables.** Even 2,000 are only about 140 KB, so the app can sort and search without asking again.
 
-**Auto-refresh loads the sessions only while one is selected.** They change rarely. But a database can give the number of an ended
-session to a new one, and the app must not show one as the other.
+**Auto-refresh loads the sessions only while one is selected.** Otherwise nobody needs them until the list is opened, and it is loaded
+then. But a database can give the number of an ended session to a new one, and the app must not show one as the other.
+
+**An open list of sessions never changes.** Entries would move under the mouse. Browsers also differ in what they do with changes to
+an open menu, and could take the choice for another session. So the list is already loaded when the mouse or the keyboard gets to it.
+On a touch screen, or with a slow server, a new session may be missing until the list is opened a second time.
 
 **The Windows app reads databases by the same rules as the server.** It uses the same classes, so the numbers are the same with
 and without a server.

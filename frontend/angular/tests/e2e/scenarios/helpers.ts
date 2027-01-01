@@ -36,6 +36,16 @@ export async function restartMockDatabase(page: Page): Promise<void> {
   expect(response.ok()).toBeTruthy();
 }
 
+export async function connectMockSession(page: Page): Promise<void> {
+  const response = await page.request.post(mockControlUrl, {
+    data: {
+      action: 'connect-session'
+    }
+  });
+
+  expect(response.ok()).toBeTruthy();
+}
+
 export async function addServer(page: Page): Promise<void> {
   await page.goto('/servers');
   await page.getByRole('button', { name: 'Add server' }).click();

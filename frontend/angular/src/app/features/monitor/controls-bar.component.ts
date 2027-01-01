@@ -25,6 +25,7 @@ import { SessionSelectorDropdownComponent } from './session-selector-dropdown.co
           [selectedSessionId]="selectedSessionId()"
           [sessions]="sessions()"
           (sessionSelect)="sessionSelect.emit($event)"
+          (sessionsNeeded)="sessionsNeeded.emit()"
         />
 
         <label class="monitor-page__field monitor-page__field--select">
@@ -109,6 +110,7 @@ export class ControlsBarComponent {
 
   readonly searchTermChange = output<string>();
   readonly sessionSelect = output<number | null>();
+  readonly sessionsNeeded = output();
   readonly comparisonWindowChange = output<ComparisonWindow>();
   readonly hideInactiveChange = output<boolean>();
   readonly autoRefreshIntervalChange = output<AutoRefreshIntervalSeconds>();

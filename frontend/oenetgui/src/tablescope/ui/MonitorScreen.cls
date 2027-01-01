@@ -44,6 +44,8 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     /* The IDs of the sessions in the list, after "All sessions" */
     DEFINE PRIVATE VARIABLE cSessionIds    AS CHARACTER        NO-UNDO.
     DEFINE PRIVATE VARIABLE cSessionTexts  AS CHARACTER        NO-UNDO INITIAL ?.
+    /* They have changed while the list was open */
+    DEFINE PRIVATE VARIABLE lSessionsWait  AS LOGICAL          NO-UNDO.
     DEFINE PRIVATE VARIABLE iShownVersion  AS INTEGER          NO-UNDO INITIAL ?.
     /* While the app and not the user changes the controls */
     DEFINE PRIVATE VARIABLE lUpdating      AS LOGICAL          NO-UNDO.
@@ -322,7 +324,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         RETURN "No table activity data is available for this database.".
     END METHOD.
 
-    /* Only if something changed, because this closes the list while the user has it open */
+    /* Not while the user has the list open, because that would close it. OnTick does it once the list is closed */
     METHOD PRIVATE VOID UpdateSessions():
 
         DEFINE VARIABLE oList  AS JsonArray NO-UNDO.
@@ -341,6 +343,8 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             ASSIGN
                 cIds   = cIds + "," + STRING(oApp:Selection:SessionId)
                 cTexts = cTexts + CHR(1) + SUBSTITUTE("&1 - not checked", oApp:Selection:SessionId).
+        lSessionsWait = oSessions:DroppedDown AND cTexts NE cSessionTexts.
+        IF lSessionsWait THEN RETURN.
         IF cTexts NE cSessionTexts OR cSessionTexts EQ ? THEN DO:
             ASSIGN
                 cSessionIds   = cIds
@@ -559,6 +563,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
 
         oSearch:TextChanged:Subscribe(OnInput).
         oSessions:SelectedIndexChanged:Subscribe(OnInput).
+        /* Already before it opens, so that the answer of a server has time to come */
+        oSessions:MouseEnter:Subscribe(OnSessionsNeeded).
+        oSessions:Enter:Subscribe(OnSessionsNeeded).
+        oSessions:DropDown:Subscribe(OnSessionsNeeded).
         oWindows:SelectedIndexChanged:Subscribe(OnInput).
         oIntervals:SelectedIndexChanged:Subscribe(OnInput).
         oHideInactive:CheckedChanged:Subscribe(OnInput).
@@ -799,8 +807,18 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         DEFINE VARIABLE dtNow AS DATETIME NO-UNDO.
         dtNow = NOW.
         oApp:Monitor:Tick(dtNow).
+        /* Not when the list closes, because the choice of the user comes only after that */
+        IF lSessionsWait THEN UpdateScreen().
         CATCH oError AS Progress.Lang.Error:
             oTimer:Stop().
+            ErrorBox:ShowError(oError).
+        END CATCH.
+    END METHOD.
+
+    METHOD PRIVATE VOID OnSessionsNeeded ( INPUT poSender AS System.Object, INPUT poArgs AS System.EventArgs ):
+        IF lUpdating THEN RETURN.
+        oApp:Monitor:LoadSessionList().
+        CATCH oError AS Progress.Lang.Error:
             ErrorBox:ShowError(oError).
         END CATCH.
     END METHOD.

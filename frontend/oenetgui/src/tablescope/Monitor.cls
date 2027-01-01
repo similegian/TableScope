@@ -20,6 +20,8 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     DEFINE PRIVATE VARIABLE iStatsAttempt    AS INTEGER   NO-UNDO.
     DEFINE PRIVATE VARIABLE lLoadingSessions AS LOGICAL   NO-UNDO.
     DEFINE PRIVATE VARIABLE lLoadingStats    AS LOGICAL   NO-UNDO.
+    /* Only the list of sessions, so Loading does not count it */
+    DEFINE PRIVATE VARIABLE lLoadingList     AS LOGICAL   NO-UNDO.
     /* The start of the session that was asked for */
     DEFINE PRIVATE VARIABLE cAskedStart      AS CHARACTER NO-UNDO.
     /* What the activity is of */
@@ -84,6 +86,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         ASSIGN
             iSessionsAttempt                = iSessionsAttempt + 1
             lLoadingSessions                = FALSE
+            lLoadingList                    = FALSE
             dtNextRefresh                   = ?
             THIS-OBJECT:SecondsUntilRefresh = ?.
     END METHOD.
@@ -106,8 +109,18 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         /* The sessions come first, because the selected one may have ended */
         ASSIGN
             iSessionsAttempt = iSessionsAttempt + 1
+            lLoadingList     = FALSE
             lLoadingSessions = TRUE.
         Changed:Publish().
+        Send(NEW Request("sessions", oSelection:DatabaseId, ?, iSessionsAttempt)).
+    END METHOD.
+
+    /* Only the list of sessions, for a user who is about to look at it */
+    METHOD PUBLIC VOID LoadSessionList():
+        IF lLoadingSessions OR lLoadingList OR oServers:ActiveId EQ ? OR oSelection:DatabaseId EQ ? THEN RETURN.
+        ASSIGN
+            iSessionsAttempt = iSessionsAttempt + 1
+            lLoadingList     = TRUE.
         Send(NEW Request("sessions", oSelection:DatabaseId, ?, iSessionsAttempt)).
     END METHOD.
 
@@ -190,6 +203,11 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         END.
 
         IF poReply:Asked:Attempt NE iSessionsAttempt THEN RETURN.
+        IF lLoadingList THEN DO:
+            lLoadingList = FALSE.
+            HandleSessionList(poReply).
+            RETURN.
+        END.
         lLoadingSessions = FALSE.
         /* If they cannot be loaded, the current list stays */
         IF poReply:Succeeded THEN
@@ -201,6 +219,17 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         ELSE
             RefreshStats().
 
+    END METHOD.
+
+    /* If it cannot be loaded, the current list stays */
+    METHOD PRIVATE VOID HandleSessionList ( INPUT poReply AS Reply ):
+        IF NOT poReply:Succeeded THEN RETURN.
+        oSelection:SetSessions(JsonReader:GetArray(poReply:Body, "sessions")).
+        /* The selected session has ended, so all sessions are shown now */
+        IF oSelection:Version NE cShown THEN
+            RefreshStats().
+        ELSE
+            Changed:Publish().
     END METHOD.
 
     METHOD PRIVATE VOID AutoRefresh():
