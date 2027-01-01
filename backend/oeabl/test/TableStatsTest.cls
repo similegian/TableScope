@@ -51,6 +51,64 @@ CLASS TableStatsTest:
 
     END METHOD.
 
+    @Test.
+    METHOD PUBLIC VOID ListsTheIndexesWithTheirFields():
+
+        DEFINE VARIABLE hIndexes AS HANDLE NO-UNDO.
+
+        TableStats:GetDbTables("testdb").
+        hIndexes = TableStats:GetDbIndexes("testdb").
+
+        AssertIndex(hIndexes, "customer", "name",    TRUE,  FALSE, "name").
+        AssertIndex(hIndexes, "customer", "nr_name", FALSE, FALSE, "nr,name").
+        AssertIndex(hIndexes, "idle",     "key",     FALSE, TRUE,  "name").
+        /* A table without indexes has one without fields */
+        AssertIndex(hIndexes, "SALES.CUSTOMER", "default", TRUE,  FALSE, "").
+
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID CountsIndexReads():
+
+        DEFINE VARIABLE iAll     AS INT64 NO-UNDO.
+        DEFINE VARIABLE iSession AS INT64 NO-UNDO.
+
+        ChangeCustomers().
+        TableStats:GetDbStats("testdb").
+        iAll = IndexReads(TableStats:GetDbIndexStats("testdb"), "customer", "name").
+        TableStats:GetDbSessionStats("testdb", iMyUsr).
+        iSession = IndexReads(TableStats:GetDbSessionIndexStats("testdb", iMyUsr), "customer", "name").
+
+        Assert:IsTrue(CAN-FIND(FIRST customer WHERE customer.name = "test 3")).
+
+        TableStats:GetDbStats("testdb").
+        Assert:IsTrue(IndexReads(TableStats:GetDbIndexStats("testdb"), "customer", "name") GT iAll).
+        TableStats:GetDbSessionStats("testdb", iMyUsr).
+        Assert:IsTrue(IndexReads(TableStats:GetDbSessionIndexStats("testdb", iMyUsr), "customer", "name") GT iSession).
+
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID MarksOnlyIndexesOutsideTheRangeAsNotCounted():
+
+        DEFINE VARIABLE hIndexes AS HANDLE NO-UNDO.
+
+        TableStats:GetDbStats("testdb").
+        hIndexes = TableStats:GetDbIndexStats("testdb").
+        Assert:IsTrue (IsIndexCounted(hIndexes, "customer", "nr_name")).
+        Assert:IsTrue (IsIndexCounted(hIndexes, "idle", "name")).
+        Assert:IsFalse(IsIndexCounted(hIndexes, "idle", "key")).
+        Assert:IsFalse(IsIndexCounted(hIndexes, "outside", "name")).
+
+        /* Sessions have a range of their own, which is smaller here */
+        TableStats:GetDbSessionStats("testdb", iMyUsr).
+        hIndexes = TableStats:GetDbSessionIndexStats("testdb", iMyUsr).
+        Assert:IsTrue (IsIndexCounted(hIndexes, "customer", "name")).
+        Assert:IsFalse(IsIndexCounted(hIndexes, "customer", "nr_name")).
+        Assert:IsFalse(IsIndexCounted(hIndexes, "idle", "name")).
+
+    END METHOD.
+
     /* The same names as the Java backend gives them, because pins and thresholds are saved by name */
     @Test.
     METHOD PUBLIC VOID AddsTheOwnerOnlyToTablesWithTheSameName():
@@ -98,6 +156,53 @@ CLASS TableStatsTest:
         Assert:IsTrue(TableStats:GetCountingSince("testdb") GT dtBefore).
         iNow = Counters(TableStats:GetDbStats("testdb"), "customer").
         Assert:Equals(INT64(0), iNow[2]).
+
+    END METHOD.
+
+    METHOD PRIVATE VOID AssertIndex
+        ( INPUT phIndexes AS HANDLE,
+          INPUT pcTable   AS CHARACTER,
+          INPUT pcIndex   AS CHARACTER,
+          INPUT plPrimary AS LOGICAL,
+          INPUT plUnique  AS LOGICAL,
+          INPUT pcFields  AS CHARACTER ):
+
+        DEFINE VARIABLE hIndex AS HANDLE NO-UNDO.
+
+        hIndex = FindIndex(phIndexes, pcTable, pcIndex).
+        Assert:Equals(plPrimary, LOGICAL(hIndex::is_primary)).
+        Assert:Equals(plUnique,  LOGICAL(hIndex::is_unique)).
+        Assert:Equals(pcFields,  REPLACE(STRING(hIndex::field_list), CHR(1), ",")).
+
+    END METHOD.
+
+    METHOD PRIVATE INT64 IndexReads
+        ( INPUT phIndexes AS HANDLE,
+          INPUT pcTable   AS CHARACTER,
+          INPUT pcIndex   AS CHARACTER ):
+        RETURN INT64(FindIndex(phIndexes, pcTable, pcIndex)::reads).
+    END METHOD.
+
+    METHOD PRIVATE LOGICAL IsIndexCounted
+        ( INPUT phIndexes AS HANDLE,
+          INPUT pcTable   AS CHARACTER,
+          INPUT pcIndex   AS CHARACTER ):
+        RETURN LOGICAL(FindIndex(phIndexes, pcTable, pcIndex)::counted).
+    END METHOD.
+
+    /* After a call that has loaded the tables, which has found the index's table */
+    METHOD PRIVATE HANDLE FindIndex
+        ( INPUT phIndexes AS HANDLE,
+          INPUT pcTable   AS CHARACTER,
+          INPUT pcIndex   AS CHARACTER ):
+
+        DEFINE VARIABLE rFile AS RECID NO-UNDO.
+
+        FIND _File NO-LOCK WHERE _File._File-Name = pcTable AND _File._Owner = "PUB".
+        rFile = RECID(_File).
+        phIndexes:DEFAULT-BUFFER-HANDLE:FIND-FIRST(
+            SUBSTITUTE("WHERE file_recid = &1 AND index_name = &2", INT64(rFile), QUOTER(pcIndex))).
+        RETURN phIndexes:DEFAULT-BUFFER-HANDLE.
 
     END METHOD.
 

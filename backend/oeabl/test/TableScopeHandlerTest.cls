@@ -39,6 +39,7 @@ CLASS TableScopeHandlerTest:
         Assert:Equals("OpenEdge", oDatabase:GetCharacter("platform")).
         Assert:Equals("PROGRESS", oDatabase:GetCharacter("type")).
         Assert:IsTrue(oDatabase:GetCharacter("label") GT "").
+        Assert:IsTrue(oDatabase:GetLogical("index_activity")).
 
     END METHOD.
 
@@ -64,6 +65,68 @@ CLASS TableScopeHandlerTest:
         Assert:IsFalse(oTable:GetLogical("counted")).
         Assert:Equals(INT64(0), oTable:GetInt64("reads")).
 
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID Indexes():
+
+        DEFINE VARIABLE oTable  AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oIndex  AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oFields AS JsonArray  NO-UNDO.
+
+        Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/indexes", "testdb", "")).
+        Assert:Equals(7, oHandler:Body:GetJsonArray("tables"):Length).
+
+        oTable = FindTable("customer").
+        Assert:IsFalse(oTable:Has("reads")).
+        Assert:Equals(2, oTable:GetJsonArray("indexes"):Length).
+
+        oIndex = FindIndex("customer", "name").
+        Assert:IsTrue(oIndex:GetLogical("primary")).
+        Assert:IsFalse(oIndex:Has("unique")).
+        Assert:IsFalse(oIndex:Has("reads")).
+
+        oIndex = FindIndex("customer", "nr_name").
+        Assert:IsFalse(oIndex:Has("primary")).
+        oFields = oIndex:GetJsonArray("fields").
+        Assert:Equals("nr,name", oFields:GetCharacter(1) + "," + oFields:GetCharacter(2)).
+
+        Assert:IsTrue(FindIndex("idle", "key"):GetLogical("unique")).
+        Assert:IsFalse(FindIndex('"SALES.CUSTOMER"', "default"):Has("fields")).
+
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID StatsWithIndexes():
+
+        DEFINE VARIABLE oIndex AS JsonObject NO-UNDO.
+
+        Assert:Equals(200, oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "?indexes=true")).
+        oIndex = FindIndex("customer", "name").
+        Assert:IsTrue(oIndex:GetInt64("reads") GE 0).
+        Assert:IsFalse(oIndex:Has("counted")).
+        Assert:IsFalse(oIndex:Has("primary")).
+        Assert:IsTrue(FindTable("customer"):Has("reads")).
+        oIndex = FindIndex("outside", "name").
+        Assert:IsFalse(oIndex:GetLogical("counted")).
+        Assert:Equals(INT64(0), oIndex:GetInt64("reads")).
+
+        /* Of one session, which counts fewer of them here */
+        Assert:Equals(200, GetSessionStats(STRING(iMySession) + "&indexes=true")).
+        Assert:IsTrue(oHandler:Body:Has("session_started_at")).
+        Assert:IsFalse(FindIndex("customer", "name"):Has("counted")).
+        Assert:IsFalse(FindIndex("customer", "nr_name"):GetLogical("counted")).
+
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID StatsWithoutIndexes():
+        oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "").
+        Assert:IsFalse(FindTable("customer"):Has("indexes")).
+        oHandler:Get("/api/databases/~{db_id~}/stats", "testdb", "?indexes=false").
+        Assert:IsFalse(FindTable("customer"):Has("indexes")).
+        GetSessionStats(STRING(iMySession)).
+        Assert:IsFalse(FindTable("customer"):Has("indexes")).
     END METHOD.
 
     @Test.
@@ -188,6 +251,8 @@ CLASS TableScopeHandlerTest:
     METHOD PUBLIC VOID UnknownSessionHasNoTables():
         Assert:Equals(200, GetSessionStats("999999")).
         Assert:Equals(0, oHandler:Body:GetJsonArray("tables"):Length).
+        Assert:Equals(200, GetSessionStats("999999&indexes=true")).
+        Assert:Equals(0, oHandler:Body:GetJsonArray("tables"):Length).
 
         /* OpenEdge also has records for connections that are not in use */
         FIND FIRST _Connect NO-LOCK WHERE _Connect._Connect-Usr EQ ?.
@@ -214,6 +279,8 @@ CLASS TableScopeHandlerTest:
         Assert:Equals(404, oHandler:Get("/api/databases/~{db_id~}/stats", "nosuchdb", "")).
         Assert:Equals("Database not found", oHandler:Body:GetCharacter("error")).
         Assert:Equals(404, oHandler:Get("/api/databases/~{db_id~}/sessions", "nosuchdb", "")).
+        Assert:Equals("Database not found", oHandler:Body:GetCharacter("error")).
+        Assert:Equals(404, oHandler:Get("/api/databases/~{db_id~}/indexes", "nosuchdb", "")).
         Assert:Equals("Database not found", oHandler:Body:GetCharacter("error")).
     END METHOD.
 
@@ -250,6 +317,20 @@ CLASS TableScopeHandlerTest:
                 RETURN oSessions:GetJsonObject(i).
         END.
         UNDO, THROW NEW Progress.Lang.AppError(SUBSTITUTE("Session &1 is missing", piSessionId), 0).
+
+    END METHOD.
+
+    METHOD PRIVATE JsonObject FindIndex ( INPUT pcTable AS CHARACTER, INPUT pcIndex AS CHARACTER ):
+
+        DEFINE VARIABLE oIndexes AS JsonArray NO-UNDO.
+        DEFINE VARIABLE i        AS INTEGER   NO-UNDO.
+
+        oIndexes = FindTable(pcTable):GetJsonArray("indexes").
+        DO i = 1 TO oIndexes:Length:
+            IF oIndexes:GetJsonObject(i):GetCharacter("index_name") EQ pcIndex THEN
+                RETURN oIndexes:GetJsonObject(i).
+        END.
+        UNDO, THROW NEW Progress.Lang.AppError(SUBSTITUTE("Index &1 of &2 is missing", pcIndex, pcTable), 0).
 
     END METHOD.
 

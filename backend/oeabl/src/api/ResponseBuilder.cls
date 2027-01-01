@@ -12,6 +12,13 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 
 CLASS api.ResponseBuilder:
 
+    /* The index arrays of the tables, while an answer is built */
+    DEFINE PRIVATE TEMP-TABLE ttIndexes NO-UNDO
+        FIELD file_recid AS RECID
+        FIELD indexes    AS Progress.Lang.Object
+        INDEX idx0 IS PRIMARY UNIQUE
+            file_recid.
+
     /*------------------------------------------------------------------------------
       Purpose: GET /api/health
     ------------------------------------------------------------------------------*/
@@ -61,6 +68,7 @@ CLASS api.ResponseBuilder:
                 oDatabase:Add("label",    hDb:BUFFER-FIELD("db_name"):BUFFER-VALUE).
                 oDatabase:Add("type",     hDb:BUFFER-FIELD("db_type"):BUFFER-VALUE).
                 oDatabase:Add("platform", "OpenEdge").
+                oDatabase:Add("index_activity", TRUE).
                 oDatabases:Add(oDatabase).
             END.
             ELSE
@@ -85,12 +93,40 @@ CLASS api.ResponseBuilder:
     END METHOD.
 
     /*------------------------------------------------------------------------------
+      Purpose: GET /api/databases/{db_id}/indexes
+    ------------------------------------------------------------------------------*/
+    METHOD PUBLIC JsonObject GetIndexes
+        ( INPUT pcDbId AS CHARACTER ):
+
+        DEFINE VARIABLE oBody   AS JsonObject NO-UNDO.
+        DEFINE VARIABLE hTables AS HANDLE     NO-UNDO.
+
+        hTables = data.TableStats:GetDbTables(pcDbId).
+        THIS-OBJECT:BuildIndexArrays(data.TableStats:GetDbIndexes(pcDbId), TRUE).
+
+        oBody = NEW JsonObject().
+        oBody:Add("tables", THIS-OBJECT:BuildTablesArray(hTables, FALSE, TRUE)).
+
+        RETURN oBody.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
       Purpose: GET /api/databases/{db_id}/stats - all sessions
+      Notes:   plIndexes adds the reads of each index, as for ?indexes=true.
     ------------------------------------------------------------------------------*/
     METHOD PUBLIC JsonObject GetStats
         ( INPUT pcDbId AS CHARACTER ):
 
-        RETURN THIS-OBJECT:ReadStats(pcDbId, ?).
+        RETURN THIS-OBJECT:GetStats(pcDbId, FALSE).
+
+    END METHOD.
+
+    METHOD PUBLIC JsonObject GetStats
+        ( INPUT pcDbId    AS CHARACTER,
+          INPUT plIndexes AS LOGICAL ):
+
+        RETURN THIS-OBJECT:ReadStats(pcDbId, ?, plIndexes).
 
     END METHOD.
 
@@ -100,8 +136,17 @@ CLASS api.ResponseBuilder:
                We translate it to _Connect-Usr before calling GetDbSessionStats().
     ------------------------------------------------------------------------------*/
     METHOD PUBLIC JsonObject GetSessionStats
-        ( INPUT pcDbId     AS CHARACTER,
+        ( INPUT pcDbId      AS CHARACTER,
           INPUT piSessionId AS INTEGER ):
+
+        RETURN THIS-OBJECT:GetSessionStats(pcDbId, piSessionId, FALSE).
+
+    END METHOD.
+
+    METHOD PUBLIC JsonObject GetSessionStats
+        ( INPUT pcDbId      AS CHARACTER,
+          INPUT piSessionId AS INTEGER,
+          INPUT plIndexes   AS LOGICAL ):
 
         DEFINE VARIABLE oBody        AS JsonObject  NO-UNDO.
         DEFINE VARIABLE hConnections AS HANDLE      NO-UNDO.
@@ -118,7 +163,7 @@ CLASS api.ResponseBuilder:
                 iConnUsr  = hConn:BUFFER-FIELD("usr"):BUFFER-VALUE
                 dtStarted = hConn:BUFFER-FIELD("connect_since"):BUFFER-VALUE.
 
-        oBody = THIS-OBJECT:ReadStats(pcDbId, iConnUsr).
+        oBody = THIS-OBJECT:ReadStats(pcDbId, iConnUsr, plIndexes).
 
         /* If the session ended meanwhile, the counters may be of the next one with its number. No tables is not an error */
         IF THIS-OBJECT:GetSessionStart(pcDbId, piSessionId) NE dtStarted THEN
@@ -212,10 +257,12 @@ CLASS api.ResponseBuilder:
     /*------------------------------------------------------------------------------
       Purpose: Shared helper - builds the body of a stats response.
       Input:   piConnUsr - internal connection number, or ? for all sessions
+               plIndexes - whether to add the reads of the indexes
     ------------------------------------------------------------------------------*/
     METHOD PRIVATE JsonObject ReadStats
         ( INPUT pcDbId    AS CHARACTER,
-          INPUT piConnUsr AS INTEGER ):
+          INPUT piConnUsr AS INTEGER,
+          INPUT plIndexes AS LOGICAL ):
 
         DEFINE VARIABLE oBody   AS JsonObject  NO-UNDO.
         DEFINE VARIABLE hTables AS HANDLE      NO-UNDO.
@@ -229,6 +276,10 @@ CLASS api.ResponseBuilder:
             hTables = (IF piConnUsr EQ ?
                        THEN data.TableStats:GetDbStats(pcDbId)
                        ELSE data.TableStats:GetDbSessionStats(pcDbId, piConnUsr)).
+            IF plIndexes THEN
+                THIS-OBJECT:BuildIndexArrays((IF piConnUsr EQ ?
+                                              THEN data.TableStats:GetDbIndexStats(pcDbId)
+                                              ELSE data.TableStats:GetDbSessionIndexStats(pcDbId, piConnUsr)), FALSE).
             IF THIS-OBJECT:GetCountingSince(pcDbId) EQ dtSince THEN LEAVE.
             IF i EQ 2 THEN
                 UNDO, THROW NEW Progress.Lang.AppError("The statistics were reset during both reads", 0).
@@ -239,7 +290,7 @@ CLASS api.ResponseBuilder:
         /* Optional: counting_since - omit if unknown */
         IF dtSince NE ? THEN
             oBody:Add("counting_since", THIS-OBJECT:FormatUtcExact(dtSince)).
-        oBody:Add("tables", THIS-OBJECT:BuildTablesArray(hTables)).
+        oBody:Add("tables", THIS-OBJECT:BuildTablesArray(hTables, TRUE, plIndexes)).
 
         RETURN oBody.
 
@@ -262,14 +313,19 @@ CLASS api.ResponseBuilder:
 
     /*------------------------------------------------------------------------------
       Purpose: Shared helper - builds a JsonArray from a ttTableStats temp-table handle.
+      Input:   plCounters - whether to add the counters of the tables
+               plIndexes  - whether to add the indexes, which BuildIndexArrays has prepared
     ------------------------------------------------------------------------------*/
     METHOD PRIVATE JsonArray BuildTablesArray
-        ( INPUT hTables AS HANDLE ):
+        ( INPUT hTables    AS HANDLE,
+          INPUT plCounters AS LOGICAL,
+          INPUT plIndexes  AS LOGICAL ):
 
         DEFINE VARIABLE oTables AS JsonArray  NO-UNDO.
         DEFINE VARIABLE oTable  AS JsonObject NO-UNDO.
         DEFINE VARIABLE hTable  AS HANDLE     NO-UNDO.
         DEFINE VARIABLE hQuery  AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE rFile   AS RECID      NO-UNDO.
 
         oTables = NEW JsonArray().
         hTable  = hTables:DEFAULT-BUFFER-HANDLE.
@@ -283,18 +339,97 @@ CLASS api.ResponseBuilder:
         DO WHILE NOT hQuery:QUERY-OFF-END:
             oTable = NEW JsonObject().
             oTable:Add("table_name", hTable:BUFFER-FIELD("table_name"):BUFFER-VALUE).
-            oTable:Add("reads",      hTable:BUFFER-FIELD("reads"):BUFFER-VALUE).
-            oTable:Add("creates",    hTable:BUFFER-FIELD("creates"):BUFFER-VALUE).
-            oTable:Add("updates",    hTable:BUFFER-FIELD("updates"):BUFFER-VALUE).
-            oTable:Add("deletes",    hTable:BUFFER-FIELD("deletes"):BUFFER-VALUE).
-            /* Optional: counted - omit if true */
-            IF NOT hTable:BUFFER-FIELD("counted"):BUFFER-VALUE THEN
-                oTable:Add("counted", FALSE).
+            IF plCounters THEN DO:
+                oTable:Add("reads",      hTable:BUFFER-FIELD("reads"):BUFFER-VALUE).
+                oTable:Add("creates",    hTable:BUFFER-FIELD("creates"):BUFFER-VALUE).
+                oTable:Add("updates",    hTable:BUFFER-FIELD("updates"):BUFFER-VALUE).
+                oTable:Add("deletes",    hTable:BUFFER-FIELD("deletes"):BUFFER-VALUE).
+                /* Optional: counted - omit if true */
+                IF NOT hTable:BUFFER-FIELD("counted"):BUFFER-VALUE THEN
+                    oTable:Add("counted", FALSE).
+            END.
+            IF plIndexes THEN DO:
+                rFile = hTable:BUFFER-FIELD("file_recid"):BUFFER-VALUE.
+                FIND ttIndexes WHERE ttIndexes.file_recid = rFile NO-ERROR.
+                oTable:Add("indexes", (IF AVAILABLE ttIndexes
+                                       THEN CAST(ttIndexes.indexes, JsonArray)
+                                       ELSE NEW JsonArray())).
+            END.
             oTables:Add(oTable).
             hQuery:GET-NEXT().
         END.
 
         RETURN oTables.
+
+        FINALLY:
+            IF VALID-HANDLE(hQuery) THEN DO:
+                hQuery:QUERY-CLOSE().
+                DELETE OBJECT hQuery NO-ERROR.
+            END.
+            EMPTY TEMP-TABLE ttIndexes.
+        END FINALLY.
+
+    END METHOD.
+
+    /*------------------------------------------------------------------------------
+      Purpose: Fills ttIndexes with a JsonArray for each table that has indexes.
+      Input:   phIndexes - ttIndex temp-table handle
+               plNames   - TRUE for the list of indexes, FALSE for their reads
+    ------------------------------------------------------------------------------*/
+    METHOD PRIVATE VOID BuildIndexArrays
+        ( INPUT phIndexes AS HANDLE,
+          INPUT plNames   AS LOGICAL ):
+
+        DEFINE VARIABLE oIndex  AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oFields AS JsonArray  NO-UNDO.
+        DEFINE VARIABLE hIndex  AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE hQuery  AS HANDLE     NO-UNDO.
+        DEFINE VARIABLE cFields AS CHARACTER  NO-UNDO.
+        DEFINE VARIABLE rFile   AS RECID      NO-UNDO.
+        DEFINE VARIABLE i       AS INTEGER    NO-UNDO.
+
+        EMPTY TEMP-TABLE ttIndexes.
+        hIndex = phIndexes:DEFAULT-BUFFER-HANDLE.
+
+        CREATE QUERY hQuery.
+        hQuery:SET-BUFFERS(hIndex).
+        hQuery:QUERY-PREPARE("FOR EACH ttIndex NO-LOCK").
+        hQuery:QUERY-OPEN().
+
+        DO WHILE hQuery:GET-NEXT():
+            oIndex = NEW JsonObject().
+            oIndex:Add("index_name", hIndex:BUFFER-FIELD("index_name"):BUFFER-VALUE).
+            IF plNames THEN DO:
+                /* Optional: primary, unique and fields - omit if false or none */
+                IF hIndex:BUFFER-FIELD("is_primary"):BUFFER-VALUE THEN
+                    oIndex:Add("primary", TRUE).
+                IF hIndex:BUFFER-FIELD("is_unique"):BUFFER-VALUE THEN
+                    oIndex:Add("unique", TRUE).
+                cFields = hIndex:BUFFER-FIELD("field_list"):BUFFER-VALUE.
+                IF cFields NE "" THEN DO:
+                    oFields = NEW JsonArray().
+                    DO i = 1 TO NUM-ENTRIES(cFields, CHR(1)):
+                        oFields:Add(ENTRY(i, cFields, CHR(1))).
+                    END.
+                    oIndex:Add("fields", oFields).
+                END.
+            END.
+            ELSE DO:
+                oIndex:Add("reads", hIndex:BUFFER-FIELD("reads"):BUFFER-VALUE).
+                IF NOT hIndex:BUFFER-FIELD("counted"):BUFFER-VALUE THEN
+                    oIndex:Add("counted", FALSE).
+            END.
+
+            rFile = hIndex:BUFFER-FIELD("file_recid"):BUFFER-VALUE.
+            FIND ttIndexes WHERE ttIndexes.file_recid = rFile NO-ERROR.
+            IF NOT AVAILABLE ttIndexes THEN DO:
+                CREATE ttIndexes.
+                ASSIGN
+                    ttIndexes.file_recid = rFile
+                    ttIndexes.indexes    = NEW JsonArray().
+            END.
+            CAST(ttIndexes.indexes, JsonArray):Add(oIndex).
+        END.
 
         FINALLY:
             IF VALID-HANDLE(hQuery) THEN DO:
