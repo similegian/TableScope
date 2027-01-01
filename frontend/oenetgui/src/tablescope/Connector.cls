@@ -26,6 +26,8 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
     /* The name of the server that has not answered yet, or blank */
     DEFINE PUBLIC PROPERTY ConnectingTo   AS CHARACTER NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY ErrorMessage   AS CHARACTER NO-UNDO GET. PRIVATE SET.
+    /* The error is that the list of databases could not be loaded, so the user can try again */
+    DEFINE PUBLIC PROPERTY ListFailed     AS LOGICAL   NO-UNDO GET. PRIVATE SET.
     /* Why the chosen database, or any at all, cannot be opened now. Blank if there is no such problem */
     DEFINE PUBLIC PROPERTY UnavailableMessage AS CHARACTER NO-UNDO GET. PRIVATE SET.
     /* The last selection is still there, but its server did not answer */
@@ -157,10 +159,12 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
             THIS-OBJECT:ConnectingTo = "".
             SetScreen("monitor").
         END.
-        ELSE IF NOT poReply:Succeeded THEN
+        ELSE IF NOT poReply:Succeeded THEN DO:
+            THIS-OBJECT:ListFailed = poReply:Asked:Kind EQ "databases".
             Fail((IF lRestoring THEN SUBSTITUTE('Could not connect to "&1".', THIS-OBJECT:ConnectingTo)
                   ELSE IF poReply:Asked:Kind EQ "health" THEN "Could not connect to the selected server."
                   ELSE "Failed to load databases from the server.") + " " + poReply:DescribeFailure()).
+        END.
         ELSE IF poReply:Asked:Kind EQ "health" THEN
             HandleVersion(JsonReader:GetText(poReply:Body, "version")).
         ELSE
@@ -278,6 +282,7 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
             lRestoring                     = FALSE
             THIS-OBJECT:ConnectingTo       = ""
             THIS-OBJECT:ErrorMessage       = ""
+            THIS-OBJECT:ListFailed         = FALSE
             THIS-OBJECT:UnavailableMessage = ""
             THIS-OBJECT:VersionWarning     = "".
     END METHOD.

@@ -65,7 +65,7 @@ CLASS tablescope.Reply:
         oList = JsonReader:GetArray(poBody, "unavailable_db_ids").
         IF NOT VALID-OBJECT(oList) THEN RETURN FALSE.
         DO i = 1 TO oList:Length:
-            IF oList:GetType(i) NE JsonDataType:STRING THEN RETURN FALSE.
+            IF oList:GetType(i) NE JsonDataType:STRING OR oList:GetCharacter(i) EQ "" THEN RETURN FALSE.
         END.
         RETURN TRUE.
     END METHOD.

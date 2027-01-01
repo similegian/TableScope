@@ -419,6 +419,8 @@ describe('DatabaseSelectorPageComponent', () => {
       fixture.detectChanges();
 
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Could not open the monitor');
+      // It asks for a reload instead
+      expect((fixture.nativeElement as HTMLElement).querySelector('button.button-primary')).toBeNull();
     });
 
     it('still opens a database when a later choice is rejected', async () => {
@@ -527,6 +529,31 @@ describe('DatabaseSelectorPageComponent', () => {
         await update();
         expect(page.querySelector('button.button-primary')?.textContent.trim()).toBe('Try again');
       }
+    });
+
+    it('can still try again after a failed request', async () => {
+      const http = TestBed.inject(HttpTestingController);
+      const { page, update } = await openPage({ databases: [inventory], unavailable_db_ids: ['sports2020'] });
+      const button = page.querySelector('button.button-primary');
+
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        clickTryAgain(page);
+        http.expectOne(databasesUrl).flush(null, { status: 500, statusText: 'Internal Server Error' });
+        await update();
+        expect(page.querySelector('[role=alert]')?.textContent).toContain('Failed to load databases from the server.');
+        // The same button, so that it keeps the keyboard focus
+        expect(page.querySelector('button.button-primary')).toBe(button);
+        expect(page.querySelector('.database-list')).toBeNull();
+      }
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('sports2020');
+
+      clickTryAgain(page);
+      http.expectOne(databasesUrl).flush({ databases: [sports, inventory] });
+      await update();
+      http.expectOne(`${databasesUrl}/sports2020/sessions`).flush({ sessions: [{ session_id: 8, username: 'appuser' }] });
+      await update();
+      expect(TestBed.inject(SessionStoreService).activeSession()?.session_id).toBe(8);
+      expect(navigateSpy).toHaveBeenCalledWith('/monitor');
     });
 
     it('lets the user choose another one, without the saved session', async () => {

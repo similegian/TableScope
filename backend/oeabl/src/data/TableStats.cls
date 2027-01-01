@@ -233,7 +233,8 @@ CLASS data.TableStats:
     /*------------------------------------------------------------------------------
       Purpose: Adds every table to ttTableStats, as not counted.
       Notes:   Tables made with SQL can have the same name if their owners differ. Only then, all but the one of
-               PUB keep the owner in front. The Java backend does the same, so that saved pins and thresholds fit both.
+               PUB keep the owner in front. SQL also allows dots in names, so those are quoted. The Java backend
+               does the same, so that saved pins and thresholds fit both.
     ------------------------------------------------------------------------------*/
     METHOD PRIVATE STATIC VOID LoadTables
         ( INPUT pcDbLogicalName AS CHARACTER ):
@@ -256,7 +257,7 @@ CLASS data.TableStats:
                 ttTableStats.table_num  = hFileBuffer:BUFFER-FIELD("_File-Number"):BUFFER-VALUE
                 ttTableStats.file_name  = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE
                 ttTableStats.file_owner = hFileBuffer:BUFFER-FIELD("_Owner"):BUFFER-VALUE
-                ttTableStats.table_name = ttTableStats.file_owner + "." + ttTableStats.file_name.
+                ttTableStats.table_name = Quoted(ttTableStats.file_owner) + "." + Quoted(ttTableStats.file_name).
             hQuery:GET-NEXT().
         END.
 
@@ -265,7 +266,7 @@ CLASS data.TableStats:
             IF ttTableStats.file_owner EQ "PUB"
                 OR NOT CAN-FIND(FIRST bOther WHERE bOther.file_name EQ ttTableStats.file_name
                                                AND bOther.table_num NE ttTableStats.table_num) THEN
-                ttTableStats.table_name = ttTableStats.file_name.
+                ttTableStats.table_name = Quoted(ttTableStats.file_name).
         END.
 
         FINALLY:
@@ -276,6 +277,11 @@ CLASS data.TableStats:
             IF VALID-HANDLE(hFileBuffer) THEN DELETE OBJECT hFileBuffer NO-ERROR.
         END FINALLY.
 
+    END METHOD.
+
+    /* Only if needed to tell a dot in a name from the one after the owner */
+    METHOD PRIVATE STATIC CHARACTER Quoted ( INPUT pcName AS CHARACTER ):
+        RETURN (IF INDEX(pcName, ".") GT 0 OR INDEX(pcName, '"') GT 0 THEN '"' + REPLACE(pcName, '"', '""') + '"' ELSE pcName).
     END METHOD.
 
     /*------------------------------------------------------------------------------

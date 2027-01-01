@@ -113,7 +113,7 @@ CLASS TableStatsTest:
         DO WHILE hQuery:GET-NEXT():
             cNames = cNames + " " + phTables:DEFAULT-BUFFER-HANDLE::table_name.
         END.
-        Assert:Equals(" ARCHIVE.INVOICE customer idle outside SALES.CUSTOMER SALES.INVOICE", cNames).
+        Assert:Equals(' "SALES.CUSTOMER" ARCHIVE.INVOICE customer idle outside SALES.CUSTOMER SALES.INVOICE', cNames).
 
         Assert:IsTrue (IsCounted(phTables, "customer")).
         Assert:IsFalse(IsCounted(phTables, "SALES.CUSTOMER")).

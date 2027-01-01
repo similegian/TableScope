@@ -212,6 +212,11 @@ CLASS ConnectorTest:
         oApp:Server:Answer("databases", "~{'databases':[],'unavailable_db_ids':[5]~}").
         Assert:IsTrue(oApp:Connector:ErrorMessage BEGINS "Failed to load databases from the server. The server sent an answer").
         Assert:Equals("sales", oApp:Selection:DatabaseId).
+        oApp:Connector:ShowDatabases().
+        Assert:Equals("", oApp:Connector:ErrorMessage).
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'stock'~}],'unavailable_db_ids':['']~}").
+        Assert:IsTrue(oApp:Connector:ErrorMessage BEGINS "Failed to load databases from the server. The server sent an answer").
+        Assert:Equals("sales", oApp:Selection:DatabaseId).
     END METHOD.
 
     /* Otherwise it would show the activity of everybody instead */

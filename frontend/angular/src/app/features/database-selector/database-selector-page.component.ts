@@ -18,6 +18,13 @@ function getDatabaseDescription(database: DatabaseEntry): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+interface Problem {
+  message: string;
+  canRetry: boolean;
+  // The list may be out of date, or opening one of its databases does not work
+  hidesList: boolean;
+}
+
 @Component({
   selector: 'app-database-selector-page',
   template: `
@@ -29,35 +36,23 @@ function getDatabaseDescription(database: DatabaseEntry): string | null {
 
       @if (loading()) {
         <p class="status-message" role="status">Loading databases…</p>
-      } @else if (errorMessage(); as error) {
-        <div class="card database-message" role="alert">
-          <p>{{ error }}</p>
-          <button type="button" class="button-secondary" (click)="goBackToServerSelector()">
-            Back to server selector
-          </button>
-        </div>
-      } @else if (emptyDatabasesMessage(); as message) {
-        <div class="card database-message" role="alert">
-          <p>{{ message }}</p>
-          <button type="button" class="button-secondary" (click)="goBackToServerSelector()">
-            Back to server selector
-          </button>
-        </div>
       } @else {
-        @if (unavailableMessage(); as message) {
+        @if (problem(); as problem) {
           <div class="card database-message" role="alert">
-            <p>{{ message }}</p>
+            <p>{{ problem.message }}</p>
             <div class="database-message__actions">
-              <button type="button" class="button-primary" (click)="tryAgain()">
-                {{ retrying() ? 'Trying again…' : 'Try again' }}
-              </button>
+              @if (problem.canRetry) {
+                <button type="button" class="button-primary" (click)="tryAgain()">
+                  {{ retrying() ? 'Trying again…' : 'Try again' }}
+                </button>
+              }
               <button type="button" class="button-secondary" (click)="goBackToServerSelector()">
                 Back to server selector
               </button>
             </div>
           </div>
         }
-        @if (databaseStore.databases().length > 0) {
+        @if (!problem()?.hidesList && databaseStore.databases().length > 0) {
           <ul class="database-list" aria-label="Available databases">
             @for (database of databaseStore.databases(); track database.db_id) {
               <li>
@@ -146,10 +141,8 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
   private readonly sessionStore = inject(SessionStoreService);
 
   protected readonly loading = signal(true);
-  protected readonly emptyDatabasesMessage = signal<string | null>(null);
-  protected readonly unavailableMessage = signal<string | null>(null);
+  protected readonly problem = signal<Problem | null>(null);
   protected readonly retrying = signal(false);
-  protected readonly errorMessage = signal<string | null>(null);
   protected initializePromise: Promise<void> | null = null;
   // Goes up with every choice and when the page closes, so that older replies can be ignored
   private selectionAttempt = 0;
@@ -175,8 +168,6 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
 
   private async initialize(): Promise<void> {
     const attempt = this.selectionAttempt;
-    this.emptyDatabasesMessage.set(null);
-    this.errorMessage.set(null);
     const activeServer = this.serverStore.activeServer();
     if (activeServer === null) {
       await this.router.navigateByUrl('/servers');
@@ -198,13 +189,8 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         this.sessionStore.clearSessions();
       }
 
-      this.unavailableMessage.set(this.describeUnavailable(databases, unavailableIds));
-      if (this.unavailableMessage() !== null) {
-        return;
-      }
-
-      if (databases.length === 0) {
-        this.emptyDatabasesMessage.set('No databases are configured for this server. Choose a different server.');
+      this.problem.set(this.findProblem(databases, unavailableIds));
+      if (this.problem() !== null) {
         return;
       }
 
@@ -216,7 +202,11 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.errorMessage.set(`Failed to load databases from the server. ${describeRequestFailure(error)}`);
+      this.problem.set({
+        message: `Failed to load databases from the server. ${describeRequestFailure(error)}`,
+        canRetry: true,
+        hidesList: true
+      });
       console.error('Failed to load databases:', error);
     } finally {
       this.loading.set(false);
@@ -227,15 +217,20 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  private describeUnavailable(databases: DatabaseEntry[], unavailableIds: string[]): string | null {
+  private findProblem(databases: DatabaseEntry[], unavailableIds: string[]): Problem | null {
     if (this.databaseStore.isActiveDatabaseUnavailable()) {
-      const problem = `The database "${this.databaseStore.activeDatabaseId() ?? ''}" cannot be read now.`;
-      return databases.length === 0 ? `${problem} Try again in a moment.` : `${problem} Try again, or choose another one.`;
+      const advice = databases.length === 0 ? 'Try again in a moment.' : 'Try again, or choose another one.';
+      const message = `The database "${this.databaseStore.activeDatabaseId() ?? ''}" cannot be read now. ${advice}`;
+      return { message, canRetry: true, hidesList: false };
     }
 
-    return databases.length === 0 && unavailableIds.length > 0
-      ? 'None of the databases of this server can be read now. Try again in a moment.'
-      : null;
+    if (databases.length > 0) {
+      return null;
+    }
+
+    return unavailableIds.length > 0
+      ? { message: 'None of the databases of this server can be read now. Try again in a moment.', canRetry: true, hidesList: false }
+      : { message: 'No databases are configured for this server. Choose a different server.', canRetry: false, hidesList: false };
   }
 
   protected async goBackToServerSelector(): Promise<void> {
@@ -292,7 +287,8 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
     try {
       await this.router.navigateByUrl('/monitor');
     } catch (error) {
-      this.errorMessage.set('Could not open the monitor. Reload the page and try again.');
+      // Only a reload helps if a part of the app could not be loaded
+      this.problem.set({ message: 'Could not open the monitor. Reload the page and try again.', canRetry: false, hidesList: true });
       console.error('Failed to open the monitor:', error);
     }
   }

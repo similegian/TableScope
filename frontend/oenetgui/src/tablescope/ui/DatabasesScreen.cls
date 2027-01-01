@@ -47,7 +47,8 @@ CLASS tablescope.ui.DatabasesScreen INHERITS Progress.Windows.UserControl:
         ELSE IF oApp:Connector:UnavailableMessage NE "" THEN
             oMessage:ShowMessage(oApp:Connector:UnavailableMessage, "warning", "Try again", "Back to the servers").
         ELSE
-            oMessage:ShowMessage(oApp:Connector:ErrorMessage, "danger", "", "Back to the servers").
+            oMessage:ShowMessage(oApp:Connector:ErrorMessage, "danger", IF oApp:Connector:ListFailed THEN "Try again" ELSE "",
+                "Back to the servers").
 
         Theme:KeepOrder(THIS-OBJECT, oOrder).
 

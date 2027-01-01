@@ -60,7 +60,7 @@ const requireDatabaseList = requireList<'databases', DatabasesResponse>('databas
 
 function requireDatabases(response: DatabasesResponse): DatabasesResponse {
   const unavailable: unknown = requireDatabaseList(response).unavailable_db_ids;
-  if (unavailable !== undefined && !(Array.isArray(unavailable) && unavailable.every((id) => typeof id === 'string'))) {
+  if (unavailable !== undefined && !(Array.isArray(unavailable) && unavailable.every((id) => typeof id === 'string' && id !== ''))) {
     throw new TypeError('The answer has no usable list of unavailable databases.');
   }
   return response;

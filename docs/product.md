@@ -22,6 +22,7 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
 - The app shows itself at once and says which server it is contacting, so a slow server never leaves a blank page.
 - If something goes wrong with a request, the app says what: no connection, no answer in time, an unknown address, an error of the
   server, or an answer that it does not understand.
+- If the list of databases cannot be loaded, the app keeps the selection and lets the user try again.
 - If the server cannot be reached, the app says so and keeps the selection, so that connecting again returns to the same place.
 - If a server uses an unknown API version, the user is warned and may go on.
 - If the server says that it cannot read the last database now, the app keeps the database and session, says so, and lets the user

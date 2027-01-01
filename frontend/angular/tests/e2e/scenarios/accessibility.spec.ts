@@ -57,5 +57,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Databases' }).click();
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expectNoProblems(page, 'unavailable database');
+
+    await page.route('**/api/databases', (route) => route.fulfill({ status: 500, json: { error: 'Internal server error' } }));
+    await page.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(page.getByRole('alert')).toContainText('Failed to load databases');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
+    await expectNoProblems(page, 'databases that could not be loaded');
   });
 }
