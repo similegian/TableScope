@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DatabaseStoreService } from '../../core/database-store.service';
 import { FooterService, type FooterState } from '../../core/footer.service';
+import { IndexActivityService } from '../../core/index-activity.service';
 import { PinStoreService } from '../../core/pin-store.service';
 import { PollingService } from '../../core/polling.service';
 import { PreferencesStoreService, type AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
@@ -48,6 +49,8 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         [sessions]="sessionStore.sessions()"
         [comparisonWindow]="statsService.comparisonWindow()"
         [hideInactive]="preferencesStore.hideInactive()"
+        [indexActivitySupported]="indexActivity.supported()"
+        [indexActivity]="preferencesStore.indexActivity()"
         [autoRefreshIntervalSeconds]="preferencesStore.autoRefreshIntervalSeconds()"
         [thresholdPanelOpen]="thresholdPanelOpen()"
         [loading]="loading()"
@@ -55,6 +58,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         (sessionSelect)="handleSessionSelect($event)"
         (comparisonWindowChange)="handleComparisonWindowChange($event)"
         (hideInactiveChange)="handleHideInactiveChange($event)"
+        (indexActivityChange)="handleIndexActivityChange($event)"
         (autoRefreshIntervalChange)="handleAutoRefreshIntervalChange($event)"
         (thresholdToggle)="toggleThresholdPanel()"
         (refreshData)="refresh()"
@@ -86,6 +90,12 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         </div>
       }
 
+      @if (indexActivity.enabled() && indexActivity.errorMessage(); as indexError) {
+        <div class="status-panel status-panel--error" role="alert">
+          <p>{{ indexError }}</p>
+        </div>
+      }
+
       @if (statsService.countingRestartedAt(); as countingRestartedAt) {
         <p class="monitor-page__notice" role="status">
           The database started counting again at {{ countingRestartedAt | formatTimestamp }}, after a restart or a reset of its
@@ -112,6 +122,11 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
           [sortMetric]="sortMetricState()"
           [sortDirection]="sortDirectionState()"
           [getCellMatch]="readCellMatch"
+          [indexActivity]="indexActivity.enabled()"
+          [indexes]="indexActivity.indexes()"
+          [expandedTables]="indexActivity.expandedTables()"
+          [hideInactive]="preferencesStore.hideInactive()"
+          (expandToggle)="indexActivity.toggleTable($event)"
           (sortMetricSelect)="setSort($event)"
           (pinToggle)="togglePin($event)"
         />
@@ -130,6 +145,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly preferencesStore = inject(PreferencesStoreService);
   protected readonly statsService = inject(StatsService);
   protected readonly sessionStore = inject(SessionStoreService);
+  protected readonly indexActivity = inject(IndexActivityService);
   private readonly thresholdStore = inject(ThresholdStoreService);
   private readonly footerService = inject(FooterService);
   private readonly searchTermState = signal('');
@@ -147,6 +163,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly filteredRows = computed(() => getDisplayRows(this.statsService.rows(), {
     searchTerm: this.searchTermState(),
     hideInactive: this.preferencesStore.hideInactive(),
+    indexActivity: this.indexActivity.enabled(),
     sortMetric: this.sortMetricState(),
     sortDirection: this.sortDirectionState(),
     isPinned: (tableName) => this.pinStore.isPinned(tableName),
@@ -225,6 +242,14 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected handleHideInactiveChange(hideInactive: boolean): void {
     this.preferencesStore.setHideInactive(hideInactive);
     this.footerService.goToPage(0);
+  }
+
+  protected handleIndexActivityChange(indexActivity: boolean): void {
+    this.preferencesStore.setIndexActivity(indexActivity);
+    if (indexActivity) {
+      this.indexActivity.forgetIndexes();
+      void this.refresh();
+    }
   }
 
   protected handleAutoRefreshIntervalChange(intervalSeconds: AutoRefreshIntervalSeconds): void {

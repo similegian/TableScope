@@ -14,6 +14,7 @@ interface Preferences {
   themeMode: ThemeMode;
   comparisonWindow: ComparisonWindow;
   hideInactive: boolean;
+  indexActivity: boolean;
   pageSize: number;
   autoRefreshIntervalSeconds: AutoRefreshIntervalSeconds;
 }
@@ -27,6 +28,7 @@ function parsePreferences(stored: unknown): Preferences {
     themeMode: saved.themeMode === 'dark' ? 'dark' : 'light',
     comparisonWindow: COMPARISON_WINDOWS.find((value) => value === saved.comparisonWindow) ?? 'since_reset',
     hideInactive: saved.hideInactive === true,
+    indexActivity: saved.indexActivity === true,
     pageSize: PAGE_SIZES.find((value) => value === saved.pageSize) ?? 50,
     autoRefreshIntervalSeconds: AUTO_REFRESH_INTERVALS.find((value) => value === saved.autoRefreshIntervalSeconds) ?? 0
   };
@@ -43,6 +45,7 @@ export class PreferencesStoreService {
   public readonly isDarkMode = computed(() => this.themeMode() === 'dark');
   public readonly comparisonWindow = computed(() => this.preferences.value().comparisonWindow);
   public readonly hideInactive = computed(() => this.preferences.value().hideInactive);
+  public readonly indexActivity = computed(() => this.preferences.value().indexActivity);
   public readonly pageSize = computed(() => this.preferences.value().pageSize);
   public readonly autoRefreshIntervalSeconds = computed(() => this.preferences.value().autoRefreshIntervalSeconds);
 
@@ -61,6 +64,10 @@ export class PreferencesStoreService {
 
   public setHideInactive(hideInactive: boolean): void {
     this.update({ hideInactive });
+  }
+
+  public setIndexActivity(indexActivity: boolean): void {
+    this.update({ indexActivity });
   }
 
   public setComparisonWindow(comparisonWindow: ComparisonWindow): void {

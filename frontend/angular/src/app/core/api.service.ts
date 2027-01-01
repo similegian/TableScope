@@ -23,6 +23,24 @@ export interface SessionsResponse {
   sessions: SessionEntry[];
 }
 
+export interface IndexStatsResponseRow {
+  index_name: string;
+  reads: number;
+  // False if the database does not count this index. reads is 0 then
+  counted?: boolean;
+}
+
+export interface IndexEntry {
+  index_name: string;
+  primary?: boolean;
+  unique?: boolean;
+  fields?: string[];
+}
+
+export interface IndexesResponse {
+  tables: { table_name: string; indexes: IndexEntry[] }[];
+}
+
 export interface TableStatsResponseRow {
   table_name: string;
   reads: number;
@@ -31,6 +49,8 @@ export interface TableStatsResponseRow {
   deletes: number;
   // False if the database does not count the activity of this table. The counters are 0 then
   counted?: boolean;
+  // Only there if they were asked for and the server has index activity
+  indexes?: IndexStatsResponseRow[];
 }
 
 export interface TableStatsResponse {
@@ -71,6 +91,17 @@ const requireSessions = requireList<'sessions', SessionsResponse>(
   ({ session_id }) => typeof session_id === 'number' && Number.isInteger(session_id) && session_id > 0
 );
 
+function isIndexEntry(value: unknown): boolean {
+  const { index_name, fields } = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<keyof IndexEntry, unknown>>;
+  return typeof index_name === 'string' && index_name !== ''
+    && (fields === undefined || (Array.isArray(fields) && fields.every((field) => typeof field === 'string')));
+}
+
+const requireIndexes = requireList<'tables', IndexesResponse>(
+  'tables',
+  ({ table_name, indexes }) => typeof table_name === 'string' && table_name !== '' && Array.isArray(indexes) && indexes.every((index) => isIndexEntry(index))
+);
+
 @Injectable({
   providedIn: 'root'
 })
@@ -94,10 +125,25 @@ export class ApiService {
     return this.httpClient.get<SessionsResponse>(url).pipe(timeout(10_000), map(requireSessions));
   }
 
-  public getTableStats(serverBaseUrl: string, databaseId: string, sessionId: number | null = null): Observable<TableStatsResponse> {
+  // The names and fields can be large, so a server gets longer for them
+  public getIndexes(serverBaseUrl: string, databaseId: string): Observable<IndexesResponse> {
+    const url = this.buildUrl(serverBaseUrl, `/databases/${encodeURIComponent(databaseId)}/indexes`);
+    return this.httpClient.get<IndexesResponse>(url).pipe(timeout(30_000), map(requireIndexes));
+  }
+
+  public getTableStats(
+    serverBaseUrl: string,
+    databaseId: string,
+    sessionId: number | null = null,
+    indexes = false
+  ): Observable<TableStatsResponse> {
     const encodedDatabaseId = encodeURIComponent(databaseId);
     const statsPath = `/databases/${encodedDatabaseId}/stats`;
-    const querySuffix = sessionId === null ? '' : `?session_id=${encodeURIComponent(String(sessionId))}`;
+    const query = [
+      ...(sessionId === null ? [] : [`session_id=${encodeURIComponent(String(sessionId))}`]),
+      ...(indexes ? ['indexes=true'] : [])
+    ].join('&');
+    const querySuffix = query === '' ? '' : `?${query}`;
     const url = this.buildUrl(serverBaseUrl, `${statsPath}${querySuffix}`);
     return this.httpClient.get<TableStatsResponse>(url).pipe(timeout(10_000));
   }
