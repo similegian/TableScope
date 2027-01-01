@@ -173,7 +173,8 @@ class PostgreSqlDatabaseTest {
             long otherId = processNumber(other);
             assertFalse(sessions.stream().anyMatch(listed -> listed.id() == otherId));
             // The server itself is a client too
-            assertEquals(1, sessions.stream().filter(listed -> listed.username().equals("tablescope")).count());
+            long ownId = database.read(PostgreSqlDatabaseTest::processNumber);
+            assertTrue(sessions.stream().anyMatch(listed -> listed.id() == ownId && listed.username().equals("tablescope")));
             // No counters per session
             assertEquals(List.of(), database.read(connection -> type.counters(connection, session)));
         }
