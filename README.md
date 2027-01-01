@@ -18,7 +18,8 @@ can be replaced without touching the others:
 |---|---|---|
 | Web app | Angular | [`frontend/angular`](frontend/angular) |
 | Windows app | OpenEdge ABL (GUI for .NET) | [`frontend/oenetgui`](frontend/oenetgui) |
-| Backend | OpenEdge ABL (PASOE) | [`backend/oeabl`](backend/oeabl) |
+| Backend for OpenEdge | OpenEdge ABL (PASOE) | [`backend/oeabl`](backend/oeabl) |
+| Backend for OpenEdge and PostgreSQL | Java | [`backend/java`](backend/java) |
 
 The Windows app can also read OpenEdge databases directly, without the backend. It is made to sit beside the app that you are
 testing, and can show just the table:
@@ -58,8 +59,13 @@ base URL.
 
 ## Install it
 
-Download `tablescope-pasoe-<version>.zip` from the [releases](https://github.com/similegian/TableScope/releases) and follow
-[Deploying on PASOE](docs/deploy-pasoe.md). You need OpenEdge 12.8 with PASOE, but not Node.js.
+Choose one of the two servers from the [releases](https://github.com/similegian/TableScope/releases). Both include the web app, and
+neither needs Node.js:
+
+- **Java, for OpenEdge and PostgreSQL:** download `tablescope-java-<version>.zip` and follow
+  [Installing the Java server](docs/install-java.md). You need Java 17 or later, and the JDBC driver of your database.
+- **PASOE, for OpenEdge:** download `tablescope-pasoe-<version>.zip` and follow [Deploying on PASOE](docs/deploy-pasoe.md). You need
+  OpenEdge 12.8 with PASOE.
 
 For the Windows app, download `tablescope-oenetgui-<version>.zip` and follow [its guide](frontend/oenetgui/README.md). It needs
 OpenEdge 12.8 on Windows, but no PASOE.
@@ -73,6 +79,8 @@ OpenEdge 12.8 on Windows, but no PASOE.
 | [`frontend/angular/README.md`](frontend/angular/README.md) | Developing and testing the Angular app |
 | [`frontend/oenetgui/README.md`](frontend/oenetgui/README.md) | Building, using and changing the Windows app |
 | [`backend/oeabl/README.md`](backend/oeabl/README.md) | Building the OpenEdge backend |
+| [`backend/java/README.md`](backend/java/README.md) | Building and testing the Java backend |
+| [`docs/install-java.md`](docs/install-java.md) | Installing the Java server, with the API and the app |
 | [`docs/deploy-pasoe.md`](docs/deploy-pasoe.md) | Deploying the API and the app on PASOE |
 | [`docs/mock-server/README.md`](docs/mock-server/README.md) | What the mock backend covers |
 | [`docs/releasing.md`](docs/releasing.md) | Making a release |

@@ -1,7 +1,6 @@
 # TableScope: Java backend
 
-The [API](../../docs/api-contract.md) as a Java server, made for several types of database: OpenEdge and PostgreSQL. It is
-not finished: see [issue 43](https://github.com/similegian/TableScope/issues/43).
+The [API](../../docs/api-contract.md) as a Java server, made for several types of database: OpenEdge and PostgreSQL.
 
 | Path, in `src/main/java/tablescope` | What is there |
 |---|---|
@@ -16,45 +15,14 @@ Run `mvn package` in this folder. It needs Java 17 or later, runs the tests, and
 
 ## Run
 
-Put these next to each other:
+To install a release, and for the database users, see [Installing the Java server](../../docs/install-java.md). To run your own build,
+put these next to each other, and run `java -jar tablescope.jar` there:
 
-- `tablescope.jar`
-- `drivers`, a folder with the JDBC driver of each type of database that you use:
-  - OpenEdge: `openedge.jar`, a copy of `$DLC/java/openedge.jar` from your own OpenEdge installation. It belongs to Progress, so
-    **never add it to this repository or a release.**
-  - PostgreSQL: `postgresql-<version>.jar` from <https://jdbc.postgresql.org>
+- `target/tablescope.jar`
+- `drivers`, a folder with the JDBC drivers. They belong to others, so **never add one to this repository or a release.**
+- `tablescope.properties`, made from [`tablescope.example.properties`](tablescope.example.properties)
 - `app`, optional: a copy of the folder `frontend/angular/dist/tablescope/browser`, made by `npm run build` in `frontend/angular`.
   Without it, the server has only the API
-- `tablescope.properties`:
-
-  ```properties
-  # Only needed for copies of the web app at other addresses
-  allowed.origins=http://localhost:4200
-
-  # sports2020 is the db_id. Use the same one as on another TableScope server to keep pins and thresholds
-  database.sports2020.label=Sports 2020
-  database.sports2020.type=openedge
-  database.sports2020.url=jdbc:datadirect:openedge://localhost:15000;databaseName=sports2020
-  database.sports2020.user=tablescope
-  # The name of an environment variable. Or use database.sports2020.password, with \\ for each backslash in it
-  database.sports2020.password.env=SPORTS2020_PASSWORD
-
-  database.shop.label=Shop
-  database.shop.type=postgresql
-  database.shop.url=jdbc:postgresql://localhost:5432/shop
-  database.shop.user=tablescope
-  database.shop.password.env=SHOP_PASSWORD
-  ```
-
-Then run `java -jar tablescope.jar` in that folder. The server listens on `localhost`, port 8080, unless `host` and `port` say
-otherwise. The API has no login, so think twice before changing `host`.
-
-Open <http://localhost:8080> for the web app, choose **Add server**, and enter the same address as the base URL. `127.0.0.1` instead
-of `localhost` counts as another address.
-
-For OpenEdge, the user needs only `SELECT` on `PUB."_File"`, `PUB."_TableStat"`, `PUB."_UserTableStat"`, `PUB."_Connect"` and `PUB."_DbStatus"`.
-
-For PostgreSQL, a user without any rights on the tables is enough: `CREATE USER tablescope PASSWORD '...';`
 
 ## PostgreSQL
 

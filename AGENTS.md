@@ -9,6 +9,7 @@ Shows the reads, creates, updates and deletes on each table of a running databas
 - `docs/api-contract.md`: what joins the frontends and a backend. Each side can be replaced. `frontend/oenetgui` also uses the classes
   `api` and `data` of `backend/oeabl` directly
 - `docs/product.md`: what the app should do, and why
+- `docs/install-java.md`, `docs/deploy-pasoe.md`: how users install each backend, with the web app
 - `docs/releasing.md`: how to make a release
 
 ## Rules
@@ -17,7 +18,7 @@ Shows the reads, creates, updates and deletes on each table of a running databas
   Add only optional fields, unless the API version goes up.
 - A mock server must not answer in a way that a real server never would.
 - Never add files from OpenEdge or a built WAR, not even to a release. They belong to Progress. `backend/oeabl/build.xml` takes
-  them from the user's own installation.
+  them from the user's own installation. Add no JDBC driver either: users of `backend/java` bring their own.
 - Keep reading what users have saved. If a saved format has to change, raise the version in `persistence.service.ts` or
   `Settings.cls`, and convert the old data there.
 - Both frontends follow `docs/product.md`. If one changes its behaviour, change the other too, or write down the difference there.

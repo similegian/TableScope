@@ -13,9 +13,13 @@ jobs:
     name: Checks
     uses: ./.github/workflows/angular.yml
 
+  java-checks:
+    name: Java checks
+    uses: ./.github/workflows/java.yml
+
   release:
     name: Draft release
-    needs: checks
+    needs: [checks, java-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -29,6 +33,10 @@ jobs:
           node-version-file: frontend/angular/.node-version
           # No cache, so that nothing from another run can end up in a release
           package-manager-cache: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
       - name: Check that the tag is the version in package.json
         run: |
           version=$(node -p 'require("./frontend/angular/package.json").version')
@@ -46,6 +54,7 @@ jobs:
           options=()
           case "$TAG" in v0.*) options+=(--prerelease) ;; esac
           gh release create "$TAG" "release/tablescope-pasoe-${TAG#v}.zip" "release/tablescope-oenetgui-${TAG#v}.zip" \
+            "release/tablescope-java-${TAG#v}.zip" \
             --verify-tag --draft --title "TableScope ${TAG#v}" \
             --generate-notes "${options[@]}" \
-            --notes "To install it, download \`tablescope-pasoe-${TAG#v}.zip\` and follow [Deploying on PASOE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/deploy-pasoe.md). You need OpenEdge with PASOE, but not Node.js. For the Windows app, download \`tablescope-oenetgui-${TAG#v}.zip\` and follow [its guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/frontend/oenetgui/README.md)."
+            --notes "To install it, download \`tablescope-pasoe-${TAG#v}.zip\` and follow [Deploying on PASOE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/deploy-pasoe.md). You need OpenEdge with PASOE, but not Node.js. For the server in Java, for OpenEdge and PostgreSQL, download \`tablescope-java-${TAG#v}.zip\` and follow [Installing the Java server](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/install-java.md). For the Windows app, download \`tablescope-oenetgui-${TAG#v}.zip\` and follow [its guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/frontend/oenetgui/README.md)."
