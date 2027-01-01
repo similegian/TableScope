@@ -55,10 +55,10 @@ The counters of every table, for all sessions together. The server neither sorts
 | Field | Required | Meaning |
 |---|---|---|
 | `timestamp` | Yes | When the counters were read |
-| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If it changes, clients must not compare with older counters, so the same time always has to be written in exactly the same form. Without it, clients cannot notice a restart, so send it if possible, with milliseconds if the database knows them. It has to belong to the counters in the same response, even if they are reset while the server reads them. If the server cannot make sure of that, it answers with an error |
+| `counting_since` | No | When the counters last started at zero: the start of the database, or a later reset of its statistics. If the database keeps its counters over a restart, the restart does not change it. If it changes, clients must not compare with older counters, so the same time always has to be written in exactly the same form. Without it, clients cannot notice a restart, so send it if possible, with milliseconds if the database knows them. It has to belong to the counters in the same response, even if they are reset while the server reads them. If the server cannot make sure of that, it answers with an error |
 | `tables` | Yes | May be empty |
 | `table_name` | Yes | Name of the table, unique in the list |
-| `reads`, `creates`, `updates`, `deletes` | Yes | Totals since the database started. Integers of 0 or more |
+| `reads`, `creates`, `updates`, `deletes` | Yes | Totals since `counting_since`. Integers of 0 or more |
 | `counted` | No | `false` if the database does not count this table's activity. Its counters are 0 then, and clients must not show it as a table without activity |
 
 ## `GET /api/databases/{db_id}/stats?session_id={N}`
@@ -75,7 +75,8 @@ If there is no such session, or the database has no counters per session, `table
 
 ## `GET /api/databases/{db_id}/sessions`
 
-The active sessions of the database.
+The active sessions of the database, from which the user can choose one to look at. The list is empty if the database has no counters
+per session.
 
 ```json
 {

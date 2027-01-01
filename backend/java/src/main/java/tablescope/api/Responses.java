@@ -42,8 +42,10 @@ public final class Responses {
         List<Object> list = new ArrayList<>();
         for (Database database : databases.values()) {
             if (database.isReadable()) {
-                list.add(object("db_id", database.id(), "label", database.label(), "platform", database.type().platform(),
-                        "type", database.type().kind()));
+                Map<String, Object> fields = object("db_id", database.id(), "label", database.label(),
+                        "platform", database.type().platform());
+                addIfKnown(fields, "type", database.type().kind());
+                list.add(fields);
             }
         }
         return Json.write(object("databases", list));
