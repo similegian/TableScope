@@ -44,7 +44,14 @@ public final class Database {
     private final AtomicInteger hanging = new AtomicInteger();
     private Reader reader = new Reader();
     private volatile boolean problemLogged;
-    private CompletableFuture<Boolean> check;
+    private volatile boolean indexProblemLogged;
+    private CompletableFuture<State> check;
+
+    /** Whether the database can be read, and if so, whether the server can tell the reads of its indexes. */
+    public record State(boolean readable, boolean indexActivity) {
+
+        private static final State UNREADABLE = new State(false, false);
+    }
 
     public Database(String id, String label, DatabaseType type, Connector connector) {
         this(id, label, type, connector, TIME_LIMIT);
@@ -156,31 +163,59 @@ public final class Database {
         throw new IllegalStateException(cause);
     }
 
-    public boolean isReadable() {
+    /**
+     * The same as {@link DatabaseType#hasIndexActivity}, but false if the database does not let the server, for example because
+     * its user has no right to read the tables.
+     */
+    public boolean hasIndexActivity(Connection connection) throws SQLException {
         try {
-            read(type::countingSince);
-            return true;
-        } catch (DatabaseUnavailableException e) {
-            return false;
+            boolean has = type.hasIndexActivity(connection);
+            indexProblemLogged = false;
+            return has;
         } catch (SQLException e) {
-            logProblem("Cannot read", e.getMessage());
+            // A broken connection says nothing about the rights
+            if (!connection.isValid(CHECK_TIMEOUT_SECONDS)) {
+                throw e;
+            }
+            if (!indexProblemLogged) {
+                LOG.log(Level.WARNING, "No index activity for " + id + ": " + e.getMessage());
+                indexProblemLogged = true;
+            }
             return false;
         }
     }
 
+    public State state() {
+        try {
+            return read(connection -> {
+                type.countingSince(connection);
+                return new State(true, hasIndexActivity(connection));
+            });
+        } catch (DatabaseUnavailableException e) {
+            return State.UNREADABLE;
+        } catch (SQLException e) {
+            logProblem("Cannot read", e.getMessage());
+            return State.UNREADABLE;
+        }
+    }
+
+    public boolean isReadable() {
+        return state().readable();
+    }
+
     /**
-     * The same as {@link #isReadable}, but does not wait for it, so that several databases can be checked at once. False if it takes
-     * too long. Requests share a check that is still running, so there is never more than one thread for it.
+     * The same as {@link #state}, but does not wait for it, so that several databases can be checked at once. Unreadable if it
+     * takes too long. Requests share a check that is still running, so there is never more than one thread for it.
      */
-    public synchronized CompletableFuture<Boolean> checkReadable() {
+    public synchronized CompletableFuture<State> check() {
         if (check == null || check.isDone()) {
-            check = CompletableFuture.supplyAsync(this::isReadable, task -> {
+            check = CompletableFuture.supplyAsync(this::state, task -> {
                 Thread thread = new Thread(task, "check " + id);
                 thread.setDaemon(true);
                 thread.start();
             });
         }
-        return check.copy().completeOnTimeout(false, CHECK_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+        return check.copy().completeOnTimeout(State.UNREADABLE, CHECK_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** Only the first time, because clients ask again and again. */

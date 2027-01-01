@@ -11,9 +11,12 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -55,7 +58,9 @@ class OpenEdgeDatabaseTest {
         readOnly = testDatabase.connectAsOwner();
         execute(owners.get(0), "CREATE TABLE sales.customer (name VARCHAR(20))");
         execute(owners.get(0), "CREATE TABLE pub.\"SALES.CUSTOMER\" (name VARCHAR(20))");
+        // The owner cannot make users any more after the first one
         OpenEdgeTestDatabase.createUser(owners.get(0));
+        OpenEdgeTestDatabase.createUserWithoutIndexes(owners.get(0), "without_indexes");
         database = testDatabase.connect();
     }
 
@@ -132,6 +137,68 @@ class OpenEdgeDatabaseTest {
         assertEquals(List.of("\"SALES.CUSTOMER\"", "SALES.CUSTOMER", "customer"),
                 names.stream().filter(name -> name.toLowerCase(Locale.ROOT).contains("customer")).sorted().toList());
         assertEquals(402, names.size());
+    }
+
+    private List<Index> indexes(String table) throws Exception {
+        return database.read(type::indexes).get(table);
+    }
+
+    private static Map<String, Long> reads(List<IndexCounters> indexes) {
+        return indexes.stream().collect(Collectors.toMap(IndexCounters::index, IndexCounters::reads));
+    }
+
+    @Test
+    void listsTheIndexesWithTheirFields() throws Exception {
+        assertTrue(database.state().indexActivity());
+        assertEquals(List.of(new Index("ByName", true, false, List.of("name")),
+                new Index("ByNum", false, false, List.of("num", "name"))),
+                indexes("customer").stream().sorted(Comparator.comparing(Index::name)).toList());
+        assertEquals(List.of(new Index("OneName", true, true, List.of("name"))), indexes("table3"));
+        assertEquals(List.of(new Index("default", true, false, List.of())), indexes("table2"));
+        assertEquals(402, database.read(type::indexes).size());
+    }
+
+    @Test
+    void hasNoIndexActivityWithoutTheRights() throws Exception {
+        Database limited = testDatabase.connectAs("without_indexes");
+        assertEquals(new Database.State(true, false), limited.state());
+        assertFalse(limited.read(type::counters).isEmpty());
+    }
+
+    @Test
+    void countsTheReadsOfTheIndexes() throws Exception {
+        var client = testDatabase.new Client();
+        Session session = session(client.sessionId);
+        client.change();
+        var all = reads(database.read(type::indexCounters).get("customer"));
+        var own = reads(database.read(connection -> type.indexCounters(connection, session)).get("customer"));
+        client.read();
+        var allAfter = reads(database.read(type::indexCounters).get("customer"));
+        var ownAfter = reads(database.read(connection -> type.indexCounters(connection, session)).get("customer"));
+
+        // FOR EACH without a condition uses the primary index
+        assertTrue(allAfter.get("ByName") - all.get("ByName") >= 12, all + " " + allAfter);
+        assertEquals(allAfter.get("ByName") - all.get("ByName"), ownAfter.get("ByName") - own.get("ByName"));
+        assertEquals(all.get("ByNum"), allAfter.get("ByNum"));
+        assertEquals(own.get("ByNum"), ownAfter.get("ByNum"));
+        client.end();
+        // Other tests count the reads of the whole table
+        execute(owners.get(0), "DELETE FROM PUB.\"customer\"");
+    }
+
+    private static boolean counted(Map<String, List<IndexCounters>> indexes, String table) {
+        return indexes.get(table).get(0).counted();
+    }
+
+    @Test
+    void marksOnlyIndexesOutsideTheRangeAsNotCounted() throws Exception {
+        Session session = database.read(type::sessions).get(0);
+        var all = database.read(type::indexCounters);
+        assertTrue(counted(all, "table250"));
+        assertFalse(counted(all, "table350"));
+        var own = database.read(connection -> type.indexCounters(connection, session));
+        assertTrue(counted(own, "table150"));
+        assertFalse(counted(own, "table250"));
     }
 
     @Test

@@ -55,4 +55,27 @@ public interface DatabaseType {
 
     /** One of these sessions. */
     Optional<Session> session(Connection connection, long id) throws SQLException;
+
+    /**
+     * Whether the server can tell the reads of each index. False if the type of database cannot, and an error if this one does
+     * not let the server. The methods below are only called if it is true.
+     */
+    default boolean hasIndexActivity(Connection connection) throws SQLException {
+        return false;
+    }
+
+    /** The indexes of every table, by the name of the table. */
+    default Map<String, List<Index>> indexes(Connection connection) throws SQLException {
+        return Map.of();
+    }
+
+    /** The reads of every index, by the name of the table, of all sessions together. */
+    default Map<String, List<IndexCounters>> indexCounters(Connection connection) throws SQLException {
+        return Map.of();
+    }
+
+    /** The reads of every index, by the name of the table, of one session. */
+    default Map<String, List<IndexCounters>> indexCounters(Connection connection, Session session) throws SQLException {
+        return Map.of();
+    }
 }
