@@ -33,6 +33,7 @@ CLASS tablescope.ui.DatabasesScreen INHERITS Progress.Windows.UserControl:
         THIS-OBJECT:Controls:Add(oMessage).
         Theme:OrderTabs(THIS-OBJECT).
         oOrder = Theme:GetOrder(THIS-OBJECT).
+        oMessage:FirstChosen:Subscribe(OnRetry).
         oMessage:SecondChosen:Subscribe(OnBack).
     END CONSTRUCTOR.
 
@@ -43,6 +44,8 @@ CLASS tablescope.ui.DatabasesScreen INHERITS Progress.Windows.UserControl:
 
         IF oApp:Connector:ConnectingTo NE "" THEN
             oMessage:ShowMessage(SUBSTITUTE("Loading the databases of &1...", oApp:Connector:ConnectingTo), "surface", "", "Back to the servers").
+        ELSE IF oApp:Connector:UnavailableMessage NE "" THEN
+            oMessage:ShowMessage(oApp:Connector:UnavailableMessage, "warning", "Try again", "Back to the servers").
         ELSE
             oMessage:ShowMessage(oApp:Connector:ErrorMessage, "danger", "", "Back to the servers").
 
@@ -98,6 +101,10 @@ CLASS tablescope.ui.DatabasesScreen INHERITS Progress.Windows.UserControl:
         CATCH oError AS Progress.Lang.Error:
             ErrorBox:ShowError(oError).
         END CATCH.
+    END METHOD.
+
+    METHOD PRIVATE VOID OnRetry():
+        oApp:Connector:ShowDatabases().
     END METHOD.
 
     METHOD PRIVATE VOID OnBack():

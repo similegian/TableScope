@@ -44,23 +44,38 @@ function getDatabaseDescription(database: DatabaseEntry): string | null {
           </button>
         </div>
       } @else {
-        <ul class="database-list" aria-label="Available databases">
-          @for (database of databaseStore.databases(); track database.db_id) {
-            <li>
-              <button
-                type="button"
-                class="database-card"
-                (click)="selectDatabase(database.db_id)"
-              >
-                <span class="database-card__title">{{ database.label }}</span>
-                <span class="database-card__meta">{{ database.db_id }}</span>
-                @if (databaseDescription(database); as description) {
-                  <span class="database-card__meta">{{ description }}</span>
-                }
+        @if (unavailableMessage(); as message) {
+          <div class="card database-message" role="alert">
+            <p>{{ message }}</p>
+            <div class="database-message__actions">
+              <button type="button" class="button-primary" (click)="tryAgain()">
+                {{ retrying() ? 'Trying again…' : 'Try again' }}
               </button>
-            </li>
-          }
-        </ul>
+              <button type="button" class="button-secondary" (click)="goBackToServerSelector()">
+                Back to server selector
+              </button>
+            </div>
+          </div>
+        }
+        @if (databaseStore.databases().length > 0) {
+          <ul class="database-list" aria-label="Available databases">
+            @for (database of databaseStore.databases(); track database.db_id) {
+              <li>
+                <button
+                  type="button"
+                  class="database-card"
+                  (click)="selectDatabase(database.db_id)"
+                >
+                  <span class="database-card__title">{{ database.label }}</span>
+                  <span class="database-card__meta">{{ database.db_id }}</span>
+                  @if (databaseDescription(database); as description) {
+                    <span class="database-card__meta">{{ description }}</span>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        }
       }
     </section>
   `,
@@ -76,6 +91,16 @@ function getDatabaseDescription(database: DatabaseEntry): string | null {
     .database-message p {
       margin: 0;
       font-size: 0.8125rem;
+    }
+
+    .database-message__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .database-message + .database-list {
+      margin-top: 1rem;
     }
 
     .database-list {
@@ -122,6 +147,8 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
 
   protected readonly loading = signal(true);
   protected readonly emptyDatabasesMessage = signal<string | null>(null);
+  protected readonly unavailableMessage = signal<string | null>(null);
+  protected readonly retrying = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected initializePromise: Promise<void> | null = null;
   // Goes up with every choice and when the page closes, so that older replies can be ignored
@@ -135,6 +162,17 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
     this.selectionAttempt += 1;
   }
 
+  // The message stays meanwhile, so that the button keeps the keyboard focus
+  protected async tryAgain(): Promise<void> {
+    if (this.retrying()) {
+      return;
+    }
+
+    this.retrying.set(true);
+    await this.initialize();
+    this.retrying.set(false);
+  }
+
   private async initialize(): Promise<void> {
     const attempt = this.selectionAttempt;
     this.emptyDatabasesMessage.set(null);
@@ -146,17 +184,23 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
     }
 
     // The current database stays selected, so the user can go back to it if this fails
-    let onlyDatabase: DatabaseEntry | undefined;
+    let databaseToOpen: DatabaseEntry | null | undefined;
     try {
       const response = await firstValueFrom(this.apiService.getDatabases(activeServer.baseUrl));
       if (attempt !== this.selectionAttempt) {
         return;
       }
 
-      const { databases } = response;
-      this.databaseStore.setDatabases(databases);
-      if (this.databaseStore.activeDatabase() === null) {
+      const { databases, unavailable_db_ids: unavailableIds = [] } = response;
+      const wasUnavailable = this.databaseStore.isActiveDatabaseUnavailable();
+      this.databaseStore.setDatabases(databases, unavailableIds);
+      if (this.databaseStore.activeDatabaseId() === null) {
         this.sessionStore.clearSessions();
+      }
+
+      this.unavailableMessage.set(this.describeUnavailable(databases, unavailableIds));
+      if (this.unavailableMessage() !== null) {
+        return;
       }
 
       if (databases.length === 0) {
@@ -164,7 +208,9 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
         return;
       }
 
-      onlyDatabase = databases.length === 1 ? databases[0] : undefined;
+      // The user was waiting for the last database, so it opens as soon as it is back
+      databaseToOpen = wasUnavailable ? this.databaseStore.activeDatabase() : null;
+      databaseToOpen ??= databases.length === 1 ? databases[0] : undefined;
     } catch (error) {
       if (attempt !== this.selectionAttempt) {
         return;
@@ -176,9 +222,20 @@ export class DatabaseSelectorPageComponent implements OnInit, OnDestroy {
       this.loading.set(false);
     }
 
-    if (onlyDatabase !== undefined) {
-      await this.selectDatabase(onlyDatabase.db_id);
+    if (databaseToOpen) {
+      await this.selectDatabase(databaseToOpen.db_id);
     }
+  }
+
+  private describeUnavailable(databases: DatabaseEntry[], unavailableIds: string[]): string | null {
+    if (this.databaseStore.isActiveDatabaseUnavailable()) {
+      const problem = `The database "${this.databaseStore.activeDatabaseId() ?? ''}" cannot be read now.`;
+      return databases.length === 0 ? `${problem} Try again in a moment.` : `${problem} Try again, or choose another one.`;
+    }
+
+    return databases.length === 0 && unavailableIds.length > 0
+      ? 'None of the databases of this server can be read now. Try again in a moment.'
+      : null;
   }
 
   protected async goBackToServerSelector(): Promise<void> {

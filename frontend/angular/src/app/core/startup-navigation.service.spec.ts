@@ -547,6 +547,28 @@ describe('StartupNavigationService', () => {
       expect(router.url).toBe('/monitor');
     });
 
+    it.each([
+      { name: 'another one can be read', databases: [{ db_id: 'inventory', label: 'Inventory' }] },
+      { name: 'no other one can be read', databases: [] }
+    ])('keeps a saved database that cannot be read now, when $name', async ({ databases }) => {
+      globalThis.localStorage.clear();
+      seedPersistedSelection('sports2020');
+      await configureTestingModule();
+      const http = TestBed.inject(HttpTestingController);
+      const startup = TestBed.inject(StartupNavigationService);
+
+      const navigation = startup.restoreSelection();
+      http.expectOne('http://localhost:3001/api/health').flush({ status: 'ok', version: '1', timestamp: '2026-03-08T02:00:00Z' });
+      await Promise.resolve();
+      http.expectOne('http://localhost:3001/api/databases').flush({ databases, unavailable_db_ids: ['sports2020'] });
+      await navigation;
+
+      expect(TestBed.inject(Router).url).toBe('/databases');
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('sports2020');
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBe(8);
+      expect(startup.failure()).toBeNull();
+    });
+
     it('does not take the saved session to another database', async () => {
       globalThis.localStorage.clear();
       seedPersistedSelection('missing-db');

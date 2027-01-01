@@ -1,6 +1,7 @@
 /* The answer to a request, or why there is none */
 
 USING Progress.Json.ObjectModel.JsonArray.
+USING Progress.Json.ObjectModel.JsonDataType.
 USING Progress.Json.ObjectModel.JsonObject.
 USING tablescope.JsonReader.
 USING tablescope.Request.
@@ -26,6 +27,8 @@ CLASS tablescope.Reply:
         THIS-OBJECT:Asked = poAsked.
         IF LOOKUP(poAsked:Kind, "databases,sessions") GT 0 AND NOT IsComplete(JsonReader:GetArray(poBody, poAsked:Kind)) THEN
             THIS-OBJECT:Outcome = "invalid".
+        ELSE IF poAsked:Kind EQ "databases" AND NOT HasUsableUnavailable(poBody) THEN
+            THIS-OBJECT:Outcome = "invalid".
         ELSE
             ASSIGN
                 THIS-OBJECT:Outcome = "ok"
@@ -50,6 +53,19 @@ CLASS tablescope.Reply:
             IF (IF THIS-OBJECT:Asked:Kind EQ "databases" THEN JsonReader:GetText(oEntry, "db_id") GT ""
                 ELSE JsonReader:GetCount(oEntry, "session_id") GT 0) EQ TRUE THEN NEXT.
             RETURN FALSE.
+        END.
+        RETURN TRUE.
+    END METHOD.
+
+    /* Servers leave it out if every database can be read, and older ones always do */
+    METHOD PRIVATE LOGICAL HasUsableUnavailable ( INPUT poBody AS JsonObject ):
+        DEFINE VARIABLE oList AS JsonArray NO-UNDO.
+        DEFINE VARIABLE i     AS INTEGER   NO-UNDO.
+        IF NOT poBody:Has("unavailable_db_ids") THEN RETURN TRUE.
+        oList = JsonReader:GetArray(poBody, "unavailable_db_ids").
+        IF NOT VALID-OBJECT(oList) THEN RETURN FALSE.
+        DO i = 1 TO oList:Length:
+            IF oList:GetType(i) NE JsonDataType:STRING THEN RETURN FALSE.
         END.
         RETURN TRUE.
     END METHOD.

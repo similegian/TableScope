@@ -24,7 +24,10 @@ Not goals: keeping history, a login, browsing schemas, running queries, or writi
   server, or an answer that it does not understand.
 - If the server cannot be reached, the app says so and keeps the selection, so that connecting again returns to the same place.
 - If a server uses an unknown API version, the user is warned and may go on.
-- A single database is opened without asking.
+- If the server says that it cannot read the last database now, the app keeps the database and session, says so, and lets the user
+  try again or choose another database. It does not open another one by itself. Connecting to the same server again returns there too.
+- If the server knows databases but can read none of them, the app says that, and not that none are configured.
+- A single database is opened without asking, also if the server knows others that it cannot read now.
 - Sessions are listed with their number, user name and, if the server knows it, the address of the client. Many applications use one
   user name for everyone, so the name alone says little.
 - Choosing another server, database or session clears the data and starts new baselines.

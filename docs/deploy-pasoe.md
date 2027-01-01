@@ -206,7 +206,8 @@ Nearly all the work is done by PASOE, so to keep it away from a busy database, r
 | "Could not connect", but the `curl` commands work, and the app is at another address than the API | The server does not allow that address. See [Use the app from another address](#optional-use-the-app-from-another-address) |
 | "Could not connect" on a server that worked before, and the `curl` commands get no answer either | A database that the agent connects to may have stopped. PASOE then cannot start new sessions, and requests wait without an answer. Start the database again. PASOE reconnects by itself within seconds, without a restart |
 | "Could not connect" only when the app is opened over HTTPS | The server's base URL starts with `http://`, which browsers block. Use `https://` |
-| "No databases are configured" | The agent is not connected to a database, or the database has stopped. Check that it runs, then step 2 and the agent log in `$CATALINA_BASE/logs` |
+| "No databases are configured" | The agent is not connected to a database. Check step 2 and the agent log in `$CATALINA_BASE/logs` |
+| A database "cannot be read now" | It has stopped. PASOE says so only for the first seconds, and then gives no answer at all, as above. Start the database again, then choose **Try again** |
 | "Could not connect", or stale data, on the first try after a pause, then fast. Requests on the server itself are always fast | PASOE looks up the name of the server's own address, and no DNS server answers. This took 12 seconds in our test, and the app gives up after 10. Give the address a name in DNS, or in the server's `hosts` file, for example `192.168.1.20 tablescope-server` |
 | Tables are "not counted" | They are outside the range from step 1 |
 

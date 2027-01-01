@@ -50,6 +50,28 @@ describe('DatabaseStoreService', () => {
     expect(savedId()).toBeNull();
   });
 
+  it('keeps the active database while it is only unavailable', () => {
+    store.selectDatabase('sports');
+    const version = store.selectionVersion();
+
+    store.setDatabases([inventory], ['sports']);
+    expect([store.activeDatabaseId(), store.activeDatabase(), savedId()]).toEqual(['sports', null, '"sports"']);
+    expect(store.isActiveDatabaseUnavailable()).toBe(true);
+
+    store.setDatabases([sports, inventory]);
+    expect(store.activeDatabase()).toEqual(sports);
+    expect(store.isActiveDatabaseUnavailable()).toBe(false);
+    expect(store.selectionVersion()).toBe(version);
+  });
+
+  it('forgets the active database when only others are unavailable', () => {
+    store.selectDatabase('sports');
+    store.setDatabases([], ['inventory']);
+
+    expect(store.activeDatabaseId()).toBeNull();
+    expect(store.isActiveDatabaseUnavailable()).toBe(false);
+  });
+
   it('forgets everything when cleared', () => {
     store.selectDatabase('sports');
     store.clearDatabases();

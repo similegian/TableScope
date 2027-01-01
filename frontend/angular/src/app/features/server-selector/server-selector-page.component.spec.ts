@@ -9,6 +9,7 @@ import { DatabaseStoreService } from '../../core/database-store.service';
 import { PersistenceService } from '../../core/persistence.service';
 import { ServerStoreService, type ServerEntry } from '../../core/server-store.service';
 import { SessionStoreService } from '../../core/session-store.service';
+import { StartupNavigationService } from '../../core/startup-navigation.service';
 import type { ServerFormValue } from './server-form-dialog.component';
 import { ServerSelectorPageComponent } from './server-selector-page.component';
 
@@ -378,6 +379,25 @@ describe('ServerSelectorPageComponent', () => {
 
       expect(component.errorMessageForTest()).toBe('This server is no longer saved.');
       expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('returns to a database that cannot be read now when the same server is chosen again', async () => {
+      addServers();
+      const serverStore = TestBed.inject(ServerStoreService);
+      serverStore.selectServer(serverStore.servers().find((server) => server.baseUrl === 'http://fast:3001')?.id ?? '');
+      const databaseStore = TestBed.inject(DatabaseStoreService);
+      databaseStore.setDatabases([{ db_id: 'sports2020', label: 'Sports 2020' }]);
+      databaseStore.selectDatabase('sports2020');
+      databaseStore.setDatabases([], ['sports2020']);
+      const restore = vi.spyOn(TestBed.inject(StartupNavigationService), 'restoreSelection').mockResolvedValue();
+      const component = TestBed.createComponent(TestServerSelectorPageComponent).componentInstance;
+
+      const fast = component.selectServerForTest('http://fast:3001');
+      TestBed.inject(HttpTestingController).expectOne('http://fast:3001/api/health').flush(health);
+      await fast;
+
+      expect(restore).toHaveBeenCalledOnce();
+      expect(databaseStore.activeDatabaseId()).toBe('sports2020');
     });
 
     it('clears the databases of the previous server', async () => {

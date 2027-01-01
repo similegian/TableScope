@@ -185,8 +185,9 @@ export class ServerSelectorPageComponent implements OnDestroy {
         this.errorMessage.set('This server is no longer saved.');
         return;
       }
-      // After a failed start the last database is still saved, so return to it
-      if (this.startupNavigation.failure() !== null && serverId === previousServerId) {
+      // After a failed start, or while it cannot be read, the last database is still saved, so return to it
+      const isSelectionKept = this.startupNavigation.failure() !== null || this.databaseStore.isActiveDatabaseUnavailable();
+      if (isSelectionKept && serverId === previousServerId) {
         await this.startupNavigation.restoreSelection();
         return;
       }

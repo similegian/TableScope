@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { addServer, connectAndReachMonitor, mockServerUrl, resetMockState, restartMockDatabase, setMockOfflineOnce, tableRowTexts } from './helpers';
+import { addServer, connectAndReachMonitor, mockServerUrl, resetMockState, restartMockDatabase, setMockDatabaseStopped, setMockOfflineOnce, tableRowTexts } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await resetMockState(page);
@@ -41,6 +41,38 @@ test('explains an unreachable server at startup and returns to the last database
 
   await startupPage.unroute('**/api/health');
   await startupPage.getByRole('button', { name: 'Connect' }).click();
+  await startupPage.waitForURL('**/monitor');
+  await expect(startupPage.locator('table.activity-table tbody tr')).toHaveCount(3);
+  await startupPage.close();
+});
+
+test('keeps a database that cannot be read at startup and returns to it once it is back', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  const saved = await page.evaluate(() => Object.fromEntries(Object.entries(globalThis.localStorage)));
+  await setMockDatabaseStopped(page, true);
+
+  const startupPage = await page.context().newPage();
+  await startupPage.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) {
+      globalThis.localStorage.setItem(key, String(value));
+    }
+  }, saved);
+  await startupPage.goto('/');
+  await expect(startupPage.getByRole('alert')).toContainText('The database "sports2000" cannot be read now.');
+
+  // Also by way of the list of servers
+  await startupPage.getByRole('button', { name: 'Back to server selector' }).click();
+  await startupPage.getByRole('button', { name: 'Connect' }).click();
+  await expect(startupPage.getByRole('alert')).toContainText('The database "sports2000" cannot be read now.');
+
+  // The button keeps the focus, so that it can be pressed again
+  const answer = startupPage.waitForResponse('**/api/databases');
+  await startupPage.getByRole('button', { name: 'Try again' }).press('Enter');
+  await answer;
+  await expect(startupPage.getByRole('button', { name: 'Try again' })).toBeFocused();
+
+  await setMockDatabaseStopped(page, false);
+  await startupPage.getByRole('button', { name: 'Try again' }).click();
   await startupPage.waitForURL('**/monitor');
   await expect(startupPage.locator('table.activity-table tbody tr')).toHaveCount(3);
   await startupPage.close();

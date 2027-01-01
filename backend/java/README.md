@@ -54,7 +54,7 @@ It needs version 15 or later.
 If a read takes longer than 5 seconds, the server gives up that connection, and the database counts as one that cannot be read now.
 If three connections hang, it opens no more until one of them ends, and the log says so. If they never end, restart the server.
 
-The list of databases takes at most about 6 seconds, and leaves out those that have not answered by then.
+The list of databases takes at most about 6 seconds, and names those that have not answered by then only as unavailable.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 // TableScope Mock Backend
 // Implements the full API contract from docs/api-contract.md
-// Run with: node server.js [--delay <seconds>]
+// Run with: node server.js [--delay <seconds>] [--stopped <db_id>]
 // Serves on http://localhost:3001
 
 const http = require("http");
@@ -168,6 +168,14 @@ const BASE_TABLES = {
   ],
 };
 
+// A database that the server knows but cannot read
+const stoppedAt = process.argv.indexOf("--stopped");
+const STOPPED_ID = stoppedAt === -1 ? null : process.argv[stoppedAt + 1];
+if (STOPPED_ID !== null && !DATABASES.some((database) => database.db_id === STOPPED_ID)) {
+  console.error(`--stopped needs one of ${DATABASES.map((database) => database.db_id).join(", ")}`);
+  process.exit(1);
+}
+
 // Counters grow each request to simulate live activity
 const counters = JSON.parse(JSON.stringify(BASE_TABLES));
 const COUNTING_SINCE = new Date().toISOString();
@@ -217,11 +225,14 @@ function handleHealth(res) {
 }
 
 function handleDatabases(res) {
-  send(res, 200, { databases: DATABASES });
+  send(res, 200, {
+    databases: DATABASES.filter((database) => database.db_id !== STOPPED_ID),
+    unavailable_db_ids: STOPPED_ID === null ? undefined : [STOPPED_ID],
+  });
 }
 
 function handleStats(res, dbId, sessionId) {
-  if (!Object.hasOwn(counters, dbId)) return notFound(res, "Database not found");
+  if (!Object.hasOwn(counters, dbId) || dbId === STOPPED_ID) return notFound(res, "Database not found");
 
   if (sessionId !== null && !/^0*[1-9]\d*$/.test(sessionId)) return send(res, 400, { error: "Invalid session_id" });
 
@@ -257,7 +268,7 @@ function handleStats(res, dbId, sessionId) {
 }
 
 function handleSessions(res, dbId) {
-  if (!Object.hasOwn(SESSIONS, dbId)) return notFound(res, "Database not found");
+  if (!Object.hasOwn(SESSIONS, dbId) || dbId === STOPPED_ID) return notFound(res, "Database not found");
   send(res, 200, { sessions: SESSIONS[dbId] });
 }
 
@@ -307,4 +318,5 @@ server.listen(PORT, "localhost", () => {
   console.log(`  GET /api/databases/{db_id}/stats?session_id={n}`);
   console.log(`  GET /api/databases/{db_id}/sessions`);
   if (DELAY_SECONDS > 0) console.log(`The activity takes ${DELAY_SECONDS} seconds`);
+  if (STOPPED_ID !== null) console.log(`${STOPPED_ID} cannot be read`);
 });

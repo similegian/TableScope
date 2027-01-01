@@ -132,6 +132,88 @@ CLASS ConnectorTest:
         Assert:Equals(INT64(7), oApp:Selection:SessionId).
     END METHOD.
 
+    /* The server knows the last database, but cannot read it */
+    METHOD PRIVATE VOID StartWithoutTheLastDatabase ( INPUT pcOthers AS CHARACTER ):
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:Selection:SelectSession(7).
+        oApp:Restart().
+        oApp:Connector:Start(FALSE).
+        oApp:Server:Answer("health", "~{'version':'1'~}").
+        oApp:Server:Answer("databases", "~{'databases':[" + pcOthers + "],'unavailable_db_ids':['sales']~}").
+        Assert:Equals("databases", oApp:Connector:Screen).
+        Assert:Equals("", oApp:Connector:ConnectingTo).
+        Assert:Equals("sales", oApp:Selection:DatabaseId).
+        Assert:Equals(INT64(7), oApp:Selection:SessionId).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID KeepsADatabaseThatCannotBeReadNow():
+        StartWithoutTheLastDatabase("~{'db_id':'stock'~}").
+        Assert:Equals('The database "sales" cannot be read now. Try again, or choose another one.', oApp:Connector:UnavailableMessage).
+        /* Still not there */
+        oApp:Connector:ShowDatabases().
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'stock'~}],'unavailable_db_ids':['sales']~}").
+        Assert:Equals("databases", oApp:Connector:Screen).
+        /* Back again */
+        oApp:Connector:ShowDatabases().
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'sales'~},~{'db_id':'stock'~}]~}").
+        oApp:AnswerSessions().
+        Assert:Equals("monitor", oApp:Connector:Screen).
+        Assert:Equals("", oApp:Connector:UnavailableMessage).
+        Assert:Equals("sales", oApp:Selection:DatabaseId).
+        Assert:Equals(INT64(7), oApp:Selection:SessionId).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID LetsTheUserChooseAnotherDatabaseMeanwhile():
+        StartWithoutTheLastDatabase("~{'db_id':'stock'~}").
+        oApp:Connector:ChooseDatabase("stock").
+        oApp:AnswerSessions().
+        Assert:Equals("monitor", oApp:Connector:Screen).
+        Assert:Equals("stock", oApp:Selection:DatabaseId).
+        Assert:IsTrue(oApp:Selection:SessionId EQ ?).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID ReturnsToADatabaseThatCannotBeReadByWayOfTheServers():
+        StartWithoutTheLastDatabase("").
+        Assert:Equals('The database "sales" cannot be read now. Try again in a moment.', oApp:Connector:UnavailableMessage).
+        oApp:Connector:ShowServers().
+        Assert:Equals("", oApp:Connector:UnavailableMessage).
+        oApp:Connector:ConnectServer(oApp:GetServerId("alpha")).
+        oApp:Server:Answer("health", "~{'version':'1'~}").
+        oApp:Server:Answer("health", "~{'version':'1'~}").
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'sales'~}]~}").
+        oApp:AnswerSessions().
+        Assert:Equals("monitor", oApp:Connector:Screen).
+        Assert:Equals(INT64(7), oApp:Selection:SessionId).
+    END METHOD.
+
+    /* The last one was removed, and the server cannot read the others */
+    @Test.
+    METHOD PUBLIC VOID SaysThatNoDatabaseCanBeRead():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:Restart().
+        oApp:Connector:Start(FALSE).
+        oApp:Server:Answer("health", "~{'version':'1'~}").
+        oApp:Server:Answer("databases", "~{'databases':[],'unavailable_db_ids':['a','b']~}").
+        Assert:Equals("databases", oApp:Connector:Screen).
+        Assert:Equals('None of the databases of "alpha" can be read now. Try again in a moment.', oApp:Connector:UnavailableMessage).
+        Assert:IsTrue(oApp:Selection:DatabaseId EQ ?).
+    END METHOD.
+
+    @Test.
+    METHOD PUBLIC VOID RefusesADamagedListOfUnavailableDatabases():
+        oApp = NEW TestApp().
+        oApp:OpenMonitor().
+        oApp:Connector:ShowDatabases().
+        oApp:Server:Answer("databases", "~{'databases':[],'unavailable_db_ids':[5]~}").
+        Assert:IsTrue(oApp:Connector:ErrorMessage BEGINS "Failed to load databases from the server. The server sent an answer").
+        Assert:Equals("sales", oApp:Selection:DatabaseId).
+    END METHOD.
+
     /* Otherwise it would show the activity of everybody instead */
     @Test.
     METHOD PUBLIC VOID KeepsASessionThatItCannotCheck():

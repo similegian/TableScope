@@ -26,6 +26,8 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
     /* The name of the server that has not answered yet, or blank */
     DEFINE PUBLIC PROPERTY ConnectingTo   AS CHARACTER NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY ErrorMessage   AS CHARACTER NO-UNDO GET. PRIVATE SET.
+    /* Why the chosen database, or any at all, cannot be opened now. Blank if there is no such problem */
+    DEFINE PUBLIC PROPERTY UnavailableMessage AS CHARACTER NO-UNDO GET. PRIVATE SET.
     /* The last selection is still there, but its server did not answer */
     DEFINE PUBLIC PROPERTY RestoreFailed  AS LOGICAL   NO-UNDO GET. PRIVATE SET.
     /* Set if the server uses an unknown version of the API. The user decides */
@@ -138,7 +140,7 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
             IF oSelection:Databases:GetJsonObject(i):GetCharacter("db_id") NE pcDatabaseId THEN
                 oRest:Add(CAST(oSelection:Databases:GetJsonObject(i):Clone(), JsonObject)).
         END.
-        oSelection:SetDatabases(oRest).
+        oSelection:SetDatabases(oRest, oSelection:UnavailableIds).
         IF oSelection:DatabaseId EQ ? THEN oSelection:SetSessions(?).
         Changed:Publish().
 
@@ -162,7 +164,7 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
         ELSE IF poReply:Asked:Kind EQ "health" THEN
             HandleVersion(JsonReader:GetText(poReply:Body, "version")).
         ELSE
-            HandleDatabases(JsonReader:GetArray(poReply:Body, "databases")).
+            HandleDatabases(JsonReader:GetArray(poReply:Body, "databases"), JsonReader:GetArray(poReply:Body, "unavailable_db_ids")).
 
     END METHOD.
 
@@ -192,12 +194,13 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
 
         DEFINE VARIABLE lReturn AS LOGICAL NO-UNDO.
 
-        lReturn = THIS-OBJECT:RestoreFailed AND pcServerId EQ oServers:ActiveId AND THIS-OBJECT:VersionWarning EQ "".
+        lReturn = (THIS-OBJECT:RestoreFailed OR oSelection:DatabaseUnavailable)
+            AND pcServerId EQ oServers:ActiveId AND THIS-OBJECT:VersionWarning EQ "".
         IF NOT oServers:SelectServer(pcServerId) THEN DO:
             Fail("This server is no longer saved.").
             RETURN.
         END.
-        /* After a failed start the last database is still saved, so return to it */
+        /* After a failed start, or while it cannot be read, the last database is still saved, so return to it */
         IF lReturn THEN DO:
             Restore().
             RETURN.
@@ -210,12 +213,29 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
 
     END METHOD.
 
-    METHOD PRIVATE VOID HandleDatabases ( INPUT poDatabases AS JsonArray ):
+    /* poUnavailableIds is ? if the server did not send it */
+    METHOD PRIVATE VOID HandleDatabases ( INPUT poDatabases AS JsonArray, INPUT poUnavailableIds AS JsonArray ):
 
-        DEFINE VARIABLE cOnly AS CHARACTER NO-UNDO INITIAL ?.
+        DEFINE VARIABLE cOnly    AS CHARACTER NO-UNDO INITIAL ?.
+        DEFINE VARIABLE lWaiting AS LOGICAL   NO-UNDO.
 
-        oSelection:SetDatabases(poDatabases).
+        lWaiting = oSelection:DatabaseUnavailable.
+        oSelection:SetDatabases(poDatabases, poUnavailableIds).
         IF oSelection:DatabaseId EQ ? THEN oSelection:SetSessions(?).
+
+        IF oSelection:DatabaseUnavailable OR (oSelection:Databases:Length EQ 0 AND oSelection:UnavailableIds:Length GT 0) THEN DO:
+            ASSIGN
+                lRestoring                     = FALSE
+                THIS-OBJECT:RestoreFailed      = FALSE
+                THIS-OBJECT:ConnectingTo       = ""
+                THIS-OBJECT:UnavailableMessage = (
+                    IF oSelection:DatabaseUnavailable
+                    THEN SUBSTITUTE('The database "&1" cannot be read now.', oSelection:DatabaseId)
+                    ELSE SUBSTITUTE('None of the databases of "&1" can be read now.', oServers:GetName(oServers:ActiveId)))
+                    + (IF oSelection:Databases:Length EQ 0 THEN " Try again in a moment." ELSE " Try again, or choose another one.").
+            SetScreen("databases").
+            RETURN.
+        END.
 
         IF oSelection:Databases:Length EQ 0 THEN DO:
             Fail(IF oServers:ActiveId EQ Servers:LocalId THEN "This session is not connected to a database."
@@ -229,6 +249,9 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
         IF lRestoring AND oSelection:DatabaseId NE ? THEN
             /* Also checks that the saved session is still there */
             Send(oServers:ActiveId, "sessions", oSelection:DatabaseId).
+        ELSE IF lWaiting AND oSelection:DatabaseId NE ? THEN
+            /* The user was waiting for it */
+            ChooseDatabase(oSelection:DatabaseId).
         ELSE IF cOnly NE ? THEN
             ChooseDatabase(cOnly).
         ELSE DO:
@@ -251,11 +274,12 @@ CLASS tablescope.Connector IMPLEMENTS IReplyHandler:
 
     METHOD PRIVATE VOID NextStep():
         ASSIGN
-            iAttempt                   = iAttempt + 1
-            lRestoring                 = FALSE
-            THIS-OBJECT:ConnectingTo   = ""
-            THIS-OBJECT:ErrorMessage   = ""
-            THIS-OBJECT:VersionWarning = "".
+            iAttempt                       = iAttempt + 1
+            lRestoring                     = FALSE
+            THIS-OBJECT:ConnectingTo       = ""
+            THIS-OBJECT:ErrorMessage       = ""
+            THIS-OBJECT:UnavailableMessage = ""
+            THIS-OBJECT:VersionWarning     = "".
     END METHOD.
 
     METHOD PRIVATE VOID Fail ( INPUT pcMessage AS CHARACTER ):
