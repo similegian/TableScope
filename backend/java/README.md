@@ -1,7 +1,7 @@
 # TableScope: Java backend
 
-The [API](../../docs/api-contract.md) as a Java server that needs no PASOE. It is made for several types of database. So far there is
-only OpenEdge, which it reads with SQL. It is not finished: see [issue 43](https://github.com/similegian/TableScope/issues/43).
+The [API](../../docs/api-contract.md) as a Java server, made for several types of database. So far there is only OpenEdge, which it
+reads with SQL. It is not finished: see [issue 43](https://github.com/similegian/TableScope/issues/43).
 
 | Path, in `src/main/java/tablescope` | What is there |
 |---|---|
@@ -27,12 +27,12 @@ Put these next to each other:
   # Only needed if the web app has another address
   allowed.origins=http://localhost:4200
 
-  # sports2020 is the db_id. Use the same one as on PASOE to keep pins and thresholds
+  # sports2020 is the db_id. Use the same one as on another TableScope server to keep pins and thresholds
   database.sports2020.label=Sports 2020
   database.sports2020.type=openedge
   database.sports2020.url=jdbc:datadirect:openedge://localhost:15000;databaseName=sports2020
   database.sports2020.user=tablescope
-  # The name of an environment variable. Or use database.sports2020.password
+  # The name of an environment variable. Or use database.sports2020.password, with \\ for each backslash in it
   database.sports2020.password.env=SPORTS2020_PASSWORD
   ```
 

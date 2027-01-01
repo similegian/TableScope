@@ -42,20 +42,20 @@ public final class FakeType implements DatabaseType {
                     if (method.getName().equals("close")) {
                         open.set(number, false);
                     }
-                    return null;
+                    return method.getName().equals("isValid") ? number >= broken : null;
                 });
     }
 
-    /** What a restart of the database does to the connections. */
-    private int brokenConnections;
+    /** The connections before this one are broken. */
+    private int broken;
 
-    public void breakConnection() {
-        brokenConnections++;
+    /** What a restart of the database does to the connections. */
+    public void breakConnections() {
+        broken = open.size();
     }
 
-    private void check() throws SQLException {
-        if (brokenConnections > 0) {
-            brokenConnections--;
+    private void check(Connection connection) throws SQLException {
+        if (!connection.isValid(0)) {
             throw new SQLException("The connection is broken");
         }
         if (failure != null) {
@@ -94,7 +94,7 @@ public final class FakeType implements DatabaseType {
 
     @Override
     public Instant countingSince(Connection connection) throws SQLException {
-        check();
+        check(connection);
         return nextSince.isEmpty() ? since : nextSince.pop();
     }
 
@@ -112,7 +112,7 @@ public final class FakeType implements DatabaseType {
 
     @Override
     public List<Session> sessions(Connection connection) throws SQLException {
-        check();
+        check(connection);
         return sessions;
     }
 

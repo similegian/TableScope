@@ -96,7 +96,7 @@ class ApiServerTest {
         assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports \\\"2020\\\"\",\"platform\":\"Fake\","
                 + "\"type\":\"FAKE\"}]}", get("/api/databases"));
         sports.down = true;
-        sports.breakConnection();
+        sports.breakConnections();
         assertEquals("{\"databases\":[]}", get("/api/databases"));
     }
 
@@ -111,7 +111,7 @@ class ApiServerTest {
     @Test
     void readsAgainAfterARestart() throws Exception {
         get("/api/databases/sports2020/stats");
-        sports.breakConnection();
+        sports.breakConnections();
         get("/api/databases/sports2020/stats");
         assertEquals(List.of(false, true), sports.open);
     }

@@ -15,10 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Reads the virtual system tables of OpenEdge with SQL. The same as TableStats.cls of the PASOE backend. */
+/** Reads the virtual system tables of OpenEdge with SQL. The same as data/TableStats.cls of backend/oeabl. */
 final class OpenEdge implements DatabaseType {
-
-    private static final int QUERY_TIMEOUT_SECONDS = 10;
 
     /** For example 2027-01-01 18:57:26.180+10:00 */
     private static final DateTimeFormatter TIME = new DateTimeFormatterBuilder()
@@ -182,10 +180,10 @@ final class OpenEdge implements DatabaseType {
         T read(ResultSet row) throws SQLException;
     }
 
+    /** Without a query timeout, because the driver accepts one but ignores it. */
     private static <T> List<T> query(Connection connection, String sql, RowReader<T> reader, Object... parameters)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             for (int i = 0; i < parameters.length; i++) {
                 statement.setObject(i + 1, parameters[i]);
             }

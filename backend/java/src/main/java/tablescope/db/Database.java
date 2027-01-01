@@ -10,6 +10,8 @@ public final class Database {
 
     private static final Logger LOG = System.getLogger(Database.class.getName());
 
+    private static final int CHECK_TIMEOUT_SECONDS = 5;
+
     private final String id;
     private final String label;
     private final DatabaseType type;
@@ -42,7 +44,10 @@ public final class Database {
         return type;
     }
 
-    /** One request at a time. After a restart of the database the old connection fails, so then it tries once with a new one. */
+    /**
+     * One request at a time. After a restart of the database the old connection is broken, so then it tries once with a new one.
+     * Other errors would only happen again, so the work is not repeated for them.
+     */
     public synchronized <T> T read(Work<T> work) throws SQLException, DatabaseUnavailableException {
         while (true) {
             boolean isNew = connection == null;
@@ -50,8 +55,13 @@ public final class Database {
                 connection = open();
             }
             try {
-                return work.read(connection);
+                T result = work.read(connection);
+                problemLogged = false;
+                return result;
             } catch (SQLException e) {
+                if (isWorking(connection)) {
+                    throw e;
+                }
                 close(connection);
                 connection = null;
                 if (isNew) {
@@ -64,7 +74,6 @@ public final class Database {
     public synchronized boolean isReadable() {
         try {
             read(type::countingSince);
-            problemLogged = false;
             return true;
         } catch (DatabaseUnavailableException e) {
             return false;
@@ -92,6 +101,14 @@ public final class Database {
         if (!problemLogged) {
             LOG.log(Level.WARNING, what + " " + id + ": " + e.getMessage());
             problemLogged = true;
+        }
+    }
+
+    private static boolean isWorking(Connection connection) {
+        try {
+            return connection.isValid(CHECK_TIMEOUT_SECONDS);
+        } catch (SQLException e) {
+            return false;
         }
     }
 
