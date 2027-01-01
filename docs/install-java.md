@@ -29,6 +29,9 @@ GRANT DBA TO 'admin';
 COMMIT;
 ```
 
+**If it has users, but no SQL administrator,** the statements below fail with "No DBA access rights (7572)". Then create a user
+`sysprogress` with a password in Data Administration, and run them as that user. Delete it afterwards, because it has all rights.
+
 Then, for every database:
 
 ```sql
