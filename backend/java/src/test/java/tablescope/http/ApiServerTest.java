@@ -32,6 +32,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tablescope.FakeType;
 import tablescope.api.Responses;
 import tablescope.db.Database;
+import tablescope.db.Index;
+import tablescope.db.IndexCounters;
 import tablescope.db.Session;
 import tablescope.db.TableCounters;
 
@@ -197,6 +199,58 @@ class ApiServerTest {
                 withoutTimestamp(get("/api/databases/sports2020/stats?session_id=8")));
     }
 
+    private void addIndexes() {
+        sports.indexes = Map.of("customer", List.of(new Index("CustNum", true, true, List.of("CustNum")),
+                new Index("Name", false, false, List.of("Name", "City")), new Index("default", false, false, List.of())));
+        sports.indexCounters = Map.of("customer",
+                List.of(new IndexCounters("CustNum", 12000, true), new IndexCounters("Name", 0, false)));
+        sports.indexCountersOfSessions = Map.of(8L, Map.of("customer", List.of(new IndexCounters("CustNum", 4, true))));
+    }
+
+    @Test
+    void tellsWhichDatabasesHaveIndexActivity() throws Exception {
+        addIndexes();
+        assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports \\\"2020\\\"\",\"platform\":\"Fake\","
+                + "\"type\":\"FAKE\",\"index_activity\":true},{\"db_id\":\"other\",\"label\":\"Other\",\"platform\":\"Fake\","
+                + "\"type\":\"FAKE\"}]}", get("/api/databases"));
+    }
+
+    @Test
+    void listsTheIndexes() throws Exception {
+        addIndexes();
+        assertEquals("{\"tables\":[{\"table_name\":\"customer\",\"indexes\":["
+                + "{\"index_name\":\"CustNum\",\"primary\":true,\"unique\":true,\"fields\":[\"CustNum\"]},"
+                + "{\"index_name\":\"Name\",\"fields\":[\"Name\",\"City\"]},{\"index_name\":\"default\"}]}]}",
+                get("/api/databases/sports2020/indexes"));
+    }
+
+    @Test
+    void addsTheReadsOfTheIndexes() throws Exception {
+        addIndexes();
+        String body = get("/api/databases/sports2020/stats?indexes=true");
+        assertTrue(body.contains("\"deletes\":12,\"indexes\":[{\"index_name\":\"CustNum\",\"reads\":12000},"
+                + "{\"index_name\":\"Name\",\"reads\":0,\"counted\":false}]}"), body);
+        assertTrue(body.contains("\"counted\":false,\"indexes\":[]}"), body);
+        body = get("/api/databases/sports2020/stats?session_id=8&indexes=true");
+        assertTrue(body.contains("\"deletes\":3,\"indexes\":[{\"index_name\":\"CustNum\",\"reads\":4}]}"), body);
+        assertFalse(get("/api/databases/sports2020/stats").contains("indexes"));
+        assertFalse(get("/api/databases/sports2020/stats?indexes=false").contains("indexes"));
+        assertTrue(get("/api/databases/sports2020/stats?indexes=TRUE").contains("indexes"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void noIndexesWithoutIndexActivity(boolean refused) throws Exception {
+        if (refused) {
+            addIndexes();
+            sports.indexesRefused = true;
+        }
+        assertFalse(get("/api/databases").contains("index_activity"));
+        assertEquals("{\"tables\":[]}", get("/api/databases/sports2020/indexes"));
+        assertFalse(get("/api/databases/sports2020/stats?indexes=true").contains("\"indexes\""));
+        assertFalse(get("/api/databases/sports2020/stats?session_id=8&indexes=true").contains("\"indexes\""));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"session_id=", "session_id", "session_id=0", "session_id=-1", "session_id=+1", "session_id=1.5",
         "session_id=abc", "session_id=1%20", "x=1&session_id=x"})
@@ -279,6 +333,7 @@ class ApiServerTest {
     void unknownDatabase() throws Exception {
         assertError(404, "Database not found", "/api/databases/nope/stats");
         assertError(404, "Database not found", "/api/databases/nope/sessions");
+        assertError(404, "Database not found", "/api/databases/nope/indexes");
     }
 
     @ParameterizedTest

@@ -120,12 +120,15 @@ class PostgreSqlDatabaseTest {
     void answersAsInTheContract() throws Exception {
         Responses responses = new Responses(List.of(database));
         assertEquals("{\"databases\":[{\"db_id\":\"testdb\",\"label\":\"Test\",\"platform\":\"PostgreSQL\"}]}", responses.databases());
-        String stats = responses.stats("testdb").orElseThrow();
+        String stats = responses.stats("testdb", true).orElseThrow();
         assertTrue(stats.contains("\"counting_since\":\"") && stats.contains("{\"table_name\":\"sales.customer\",\"reads\":"), stats);
+        // Index activity is only for OpenEdge
+        assertFalse(stats.contains("\"indexes\""), stats);
+        assertEquals("{\"tables\":[]}", responses.indexes("testdb").orElseThrow());
         // No counters per session, so there is none to choose, and one that exists is like an unknown one
         assertEquals("{\"sessions\":[]}", responses.sessions("testdb").orElseThrow());
         long id = Sql.query(owner, "SELECT pg_backend_pid()", row -> row.getLong(1)).get(0);
-        String ofSession = responses.sessionStats("testdb", id).orElseThrow();
+        String ofSession = responses.sessionStats("testdb", id, true).orElseThrow();
         assertTrue(ofSession.contains("\"tables\":[]") && !ofSession.contains("session_started_at"), ofSession);
     }
 

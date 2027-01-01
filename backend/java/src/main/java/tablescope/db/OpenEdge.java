@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,9 @@ final class OpenEdge implements DatabaseType {
             SELECT "_Connect-Id", "_Connect-Usr", SUBSTRING("_Connect-Name", 1, 1000), "_Connect-Pid", "_Connect-ClientType",
                    "_Connect-IPAddress", "_Connect-Time-TZ"
             FROM PUB."_Connect" WHERE "_Connect-Type" IN ('SELF', 'REMC', 'BTCH')""";
+
+    /** What index activity needs, besides _File. */
+    static final List<String> INDEX_TABLES = List.of("_Index", "_Index-Field", "_Field", "_IndexStat", "_UserIndexStat");
 
     @Override
     public String platform() {
@@ -80,23 +84,15 @@ final class OpenEdge implements DatabaseType {
                 """);
     }
 
-    /**
-     * _UserTableStat has an index only on its record number. Any other condition reads the records of all sessions before this
-     * one. Each session has a block of records of the same size, in the order of _Connect-Usr from 0, so session 1 starts after
-     * one block.
-     */
     @Override
     public List<TableCounters> counters(Connection connection, Session session) throws SQLException {
-        // 0 is the database itself
-        if (session.internalNumber() == null || session.internalNumber() <= 0) {
+        if (!hasCounters(session)) {
             return List.of();
         }
-        List<Long> first = query(connection,
-                "SELECT TOP 1 \"_UserTableStat-Id\" FROM PUB.\"_UserTableStat\" WHERE \"_UserTableStat-Conn\" = 1", row -> row.getLong(1));
-        if (first.isEmpty()) {
+        Long blockSize = blockSize(connection, "_UserTableStat");
+        if (blockSize == null) {
             return tables(connection).values().stream().map(TableCounters::notCounted).toList();
         }
-        long blockSize = first.get(0) - 1;
         long user = session.internalNumber();
         return counters(connection, """
                 SELECT "_UserTableStat-Num", "_UserTableStat-Read", "_UserTableStat-Create", "_UserTableStat-Update",
@@ -104,6 +100,121 @@ final class OpenEdge implements DatabaseType {
                 FROM PUB."_UserTableStat"
                 WHERE "_UserTableStat-Id" > ? AND "_UserTableStat-Id" <= ? AND "_UserTableStat-Conn" = ?""",
                 user * blockSize, (user + 1) * blockSize, user);
+    }
+
+    /** 0 is the database itself. */
+    private static boolean hasCounters(Session session) {
+        return session.internalNumber() != null && session.internalNumber() > 0;
+    }
+
+    /**
+     * How many records each session has in _UserTableStat or _UserIndexStat, or null if the database counts nothing for
+     * sessions. These tables have an index only on their record number. Any other condition reads the records of all sessions
+     * before this one. Each session has a block of records of the same size, in the order of _Connect-Usr from 0, so session 1
+     * starts after one block.
+     */
+    private static Long blockSize(Connection connection, String table) throws SQLException {
+        List<Long> first = query(connection,
+                "SELECT TOP 1 \"" + table + "-Id\" FROM PUB.\"" + table + "\" WHERE \"" + table + "-Conn\" = 1",
+                row -> row.getLong(1));
+        return first.isEmpty() ? null : first.get(0) - 1;
+    }
+
+    /** An error if the user may not read one of the tables. */
+    @Override
+    public boolean hasIndexActivity(Connection connection) throws SQLException {
+        for (String table : INDEX_TABLES) {
+            query(connection, "SELECT TOP 1 1 FROM PUB.\"" + table + "\"", row -> 1);
+        }
+        return true;
+    }
+
+    /**
+     * Also inactive indexes, and the one that a table without indexes has, as in the ABL backend. That one has a field without a
+     * name, which is left out.
+     */
+    @Override
+    public Map<String, List<Index>> indexes(Connection connection) throws SQLException {
+        Map<Long, String> fieldNames = new HashMap<>();
+        query(connection, "SELECT ROWID, \"_Field-Name\" FROM PUB.\"_Field\"",
+                row -> fieldNames.put(row.getLong(1), row.getString(2)));
+        Map<Long, List<String>> fields = new HashMap<>();
+        query(connection, """
+                SELECT "_Index-Recid", "_Field-Recid" FROM PUB."_Index-Field" ORDER BY "_Index-Recid", "_Index-Seq"
+                """, row -> {
+            String name = fieldNames.get(row.getLong(2));
+            List<String> names = fields.computeIfAbsent(row.getLong(1), index -> new ArrayList<>());
+            return name != null && !name.isEmpty() && names.add(name);
+        });
+
+        Map<String, List<Index>> indexes = new LinkedHashMap<>();
+        indexRecords(connection).forEach((table, records) -> indexes.put(table, records.stream()
+                .map(index -> new Index(index.name, index.primary, index.unique, fields.getOrDefault(index.recid, List.of())))
+                .toList()));
+        return indexes;
+    }
+
+    @Override
+    public Map<String, List<IndexCounters>> indexCounters(Connection connection) throws SQLException {
+        return indexCounters(connection, reads(connection,
+                "SELECT \"_IndexStat-id\", \"_IndexStat-read\" FROM PUB.\"_IndexStat\""));
+    }
+
+    @Override
+    public Map<String, List<IndexCounters>> indexCounters(Connection connection, Session session) throws SQLException {
+        Long blockSize = hasCounters(session) ? blockSize(connection, "_UserIndexStat") : null;
+        if (blockSize == null) {
+            return indexCounters(connection, Map.of());
+        }
+        long user = session.internalNumber();
+        return indexCounters(connection, reads(connection, """
+                SELECT "_UserIndexStat-Num", "_UserIndexStat-read" FROM PUB."_UserIndexStat"
+                WHERE "_UserIndexStat-Id" > ? AND "_UserIndexStat-Id" <= ? AND "_UserIndexStat-Conn" = ?""",
+                user * blockSize, (user + 1) * blockSize, user));
+    }
+
+    /** The reads by the number of the index. */
+    private static Map<Integer, Long> reads(Connection connection, String sql, Object... parameters) throws SQLException {
+        Map<Integer, Long> reads = new HashMap<>();
+        query(connection, sql, row -> reads.put(row.getInt(1), row.getLong(2)), parameters);
+        return reads;
+    }
+
+    /** An index without a record is outside the range that the database counts (-indexrangesize). */
+    private static Map<String, List<IndexCounters>> indexCounters(Connection connection, Map<Integer, Long> reads)
+            throws SQLException {
+        Map<String, List<IndexCounters>> counters = new LinkedHashMap<>();
+        indexRecords(connection).forEach((table, records) -> counters.put(table, records.stream()
+                .map(index -> new IndexCounters(index.name, reads.getOrDefault(index.number, 0L), reads.containsKey(index.number)))
+                .toList()));
+        return counters;
+    }
+
+    private record IndexRecord(long recid, String name, int number, boolean primary, boolean unique) {
+    }
+
+    /** The records of _Index of every table, by its name. */
+    private static Map<String, List<IndexRecord>> indexRecords(Connection connection) throws SQLException {
+        Map<Integer, String> names = tables(connection);
+        Map<Long, List<IndexRecord>> ofFiles = new HashMap<>();
+        Map<Long, Long> primaryIndexes = new HashMap<>();
+        Map<Long, String> files = new LinkedHashMap<>();
+        query(connection, """
+                SELECT ROWID, "_File-Number", "_Prime-Index" FROM PUB."_File" WHERE "_File-Number" > 0 AND "_Tbl-Type" = 'T'
+                """, row -> {
+            primaryIndexes.put(row.getLong(1), row.getLong(3));
+            return files.put(row.getLong(1), names.get(row.getInt(2)));
+        });
+        query(connection, "SELECT ROWID, \"_File-Recid\", \"_Index-Name\", \"_idx-num\", \"_Unique\" FROM PUB.\"_Index\"", row -> {
+            long recid = row.getLong(1);
+            long file = row.getLong(2);
+            return ofFiles.computeIfAbsent(file, key -> new ArrayList<>()).add(new IndexRecord(recid, row.getString(3),
+                    row.getInt(4), Long.valueOf(recid).equals(primaryIndexes.get(file)), row.getBoolean(5)));
+        });
+
+        Map<String, List<IndexRecord>> indexes = new LinkedHashMap<>();
+        files.forEach((file, name) -> indexes.put(name, ofFiles.getOrDefault(file, List.of())));
+        return indexes;
     }
 
     @Override

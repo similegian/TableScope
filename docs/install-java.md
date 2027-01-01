@@ -3,13 +3,16 @@
 One server for the API and the web app, for OpenEdge and PostgreSQL databases.
 
 **TableScope has no login.** Anyone who can reach the server can see table names, activity, user names, process IDs and client
-addresses. By default only the computer that it runs on can.
+addresses, and for OpenEdge the names of indexes and their fields. By default only the computer that it runs on can.
 
 ## Before you start
 
 - Java 17 or later, on the computer that has the database.
 - **OpenEdge:** tried with 12.8. The database has to listen on TCP/IP and accept SQL clients. Tables outside `-basetable` and
-  `-tablerangesize` are shown as "not counted".
+  `-tablerangesize` are shown as "not counted", and indexes outside `-baseindex` and `-indexrangesize`. For the numbers of one
+  session, the sizes are `-usertablerangesize` and `-userindexrangesize`. By default only 50 indexes are counted, fewer than
+  `sports2020` has. So for index activity, start the database with larger values of both `-indexrangesize` and
+  `-userindexrangesize`.
 - **PostgreSQL:** version 15 or later.
 
 ## 1. Create the database user
@@ -40,9 +43,17 @@ GRANT SELECT ON PUB."_TableStat" TO tablescope;
 GRANT SELECT ON PUB."_UserTableStat" TO tablescope;
 GRANT SELECT ON PUB."_Connect" TO tablescope;
 GRANT SELECT ON PUB."_DbStatus" TO tablescope;
+GRANT SELECT ON PUB."_Index" TO tablescope;
+GRANT SELECT ON PUB."_Index-Field" TO tablescope;
+GRANT SELECT ON PUB."_Field" TO tablescope;
+GRANT SELECT ON PUB."_IndexStat" TO tablescope;
+GRANT SELECT ON PUB."_UserIndexStat" TO tablescope;
 CREATE USER 'tablescope', 'your-password';
 COMMIT;
 ```
+
+The last five `GRANT` statements are only for index activity. Without one of them, the app does not offer it, and the server says
+why in its window.
 
 ### PostgreSQL
 
@@ -103,3 +114,6 @@ Allow only computers that you trust, for example with a firewall, and do not mak
 
 Stop the server, replace `tablescope.jar` and the folder `app` with those of the new zip, and start it again. Keep
 `tablescope.properties` and `drivers`.
+
+An OpenEdge user that was made for version 0.7.0 cannot read what index activity needs. To offer it, run the five `GRANT`
+statements for it from [step 1](#openedge), and `COMMIT`.
