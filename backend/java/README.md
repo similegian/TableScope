@@ -46,7 +46,13 @@ of `localhost` counts as another address.
 
 The user needs only `SELECT` on `PUB."_File"`, `PUB."_TableStat"`, `PUB."_UserTableStat"`, `PUB."_Connect"` and `PUB."_DbStatus"`.
 
+If a read takes longer than 5 seconds, the server gives up that connection, and the database counts as one that cannot be read now.
+If three connections hang, it opens no more until one of them ends, and the log says so. If they never end, restart the server.
+
 ## Tests
 
-The tests use a fake database, so they do not cover the SQL in `OpenEdge.java` or the driver. After a change there, try the server with
-a real database.
+`mvn package` runs the tests with a fake database. If the environment variable `DLC` has the folder of an OpenEdge installation, it
+also runs `OpenEdgeDatabaseTest`, which makes a temporary database in `target/openedge`, starts it, and deletes it again. That takes
+about a minute. GitHub has no OpenEdge, so run these tests yourself after a change to `OpenEdge.java` or `Database.java`.
+
+They do not cover a query that hangs in the real driver. To try that, suspend the process `_sqlsrv2` of a test database.

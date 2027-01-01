@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -24,8 +25,12 @@ final class OpenEdge implements DatabaseType {
             .append(DateTimeFormatter.ISO_LOCAL_TIME).appendOffset("+HH:MM", "+00:00")
             .toFormatter();
 
+    /**
+     * SUBSTRING gives the whole name too. Without it, one name of more than 16 characters is an error for the whole list,
+     * because that is the SQL width of the field.
+     */
     private static final String SESSIONS = """
-            SELECT "_Connect-Id", "_Connect-Usr", "_Connect-Name", "_Connect-Pid", "_Connect-ClientType",
+            SELECT "_Connect-Id", "_Connect-Usr", SUBSTRING("_Connect-Name", 1, 1000), "_Connect-Pid", "_Connect-ClientType",
                    "_Connect-IPAddress", "_Connect-Time-TZ"
             FROM PUB."_Connect" WHERE "_Connect-Type" IN ('SELF', 'REMC', 'BTCH')""";
 
@@ -159,13 +164,16 @@ final class OpenEdge implements DatabaseType {
     record Table(int number, String name, String owner) {
     }
 
-    /** Tables made with SQL can have the same name if their owners differ. The owner is added only then, to all but PUB. */
+    /**
+     * Tables made with SQL can have the same name if their owners differ. The owner is added only then, to all but PUB. Capitals
+     * make no difference in ABL, and SQL writes names in capitals, so customer and CUSTOMER are the same name.
+     */
     static Map<Integer, String> uniqueNames(List<Table> tables) {
         Map<String, Integer> uses = new HashMap<>();
-        tables.forEach(table -> uses.merge(table.name(), 1, Integer::sum));
+        tables.forEach(table -> uses.merge(table.name().toLowerCase(Locale.ROOT), 1, Integer::sum));
         Map<Integer, String> names = new LinkedHashMap<>();
         for (Table table : tables) {
-            boolean unique = uses.get(table.name()) == 1 || "PUB".equalsIgnoreCase(table.owner());
+            boolean unique = uses.get(table.name().toLowerCase(Locale.ROOT)) == 1 || "PUB".equalsIgnoreCase(table.owner());
             names.put(table.number(), unique ? table.name() : table.owner() + "." + table.name());
         }
         return names;
@@ -180,7 +188,7 @@ final class OpenEdge implements DatabaseType {
         T read(ResultSet row) throws SQLException;
     }
 
-    /** Without a query timeout, because the driver accepts one but ignores it. */
+    /** Without a query timeout, because the driver accepts one but ignores it. {@link Database} has a time limit instead. */
     private static <T> List<T> query(Connection connection, String sql, RowReader<T> reader, Object... parameters)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

@@ -21,7 +21,7 @@ class OpenEdgeTest {
 
     @Test
     void addsTheOwnerOnlyToTablesWithTheSameName() {
-        assertEquals(Map.of(1, "Customer", 2, "sales.Customer", 3, "Invoice"), OpenEdge.uniqueNames(List.of(
-                new Table(1, "Customer", "PUB"), new Table(2, "Customer", "sales"), new Table(3, "Invoice", "sales"))));
+        assertEquals(Map.of(1, "Customer", 2, "SALES.CUSTOMER", 3, "INVOICE"), OpenEdge.uniqueNames(List.of(
+                new Table(1, "Customer", "PUB"), new Table(2, "CUSTOMER", "SALES"), new Table(3, "INVOICE", "SALES"))));
     }
 }

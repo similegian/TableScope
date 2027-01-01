@@ -39,8 +39,8 @@ npm run build
 For the ABL backend, run `$DLC/bin/proant test` in `backend/oeabl`. It needs OpenEdge, so GitHub does not run it. The tests do not
 cover PASOE itself, so try changes on an instance too. Say so if either was not possible. See `backend/oeabl/README.md`.
 
-For the Java backend, run `mvn package` in `backend/java`. Its tests use a fake database, so try changes to the SQL on a real one too. Say
-so if that was not possible. See `backend/java/README.md`.
+For the Java backend, run `mvn package` in `backend/java`. With `DLC` set it also tests with a real OpenEdge database, which GitHub
+cannot do. Say so if that was not possible. See `backend/java/README.md`.
 
 For the Windows app, run `%DLC%\bin\proant test` in `frontend/oenetgui`, also after changes to `api` or `data` of the backend. Press
 the buttons that open dialogs in the real app too. See `frontend/oenetgui/README.md`.

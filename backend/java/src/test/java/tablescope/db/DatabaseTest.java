@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -62,9 +65,10 @@ class DatabaseTest {
         assertEquals(List.of(true), type.open);
     }
 
-    @Test
-    void logsEachOutageOnce() throws Exception {
-        List<String> messages = new ArrayList<>();
+    private static final Logger LOGGER = Logger.getLogger(Database.class.getName());
+
+    /** Until the handler is removed. */
+    private static Handler record(List<String> messages) {
         Handler handler = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -79,8 +83,14 @@ class DatabaseTest {
             public void close() {
             }
         };
-        Logger logger = Logger.getLogger(Database.class.getName());
-        logger.addHandler(handler);
+        LOGGER.addHandler(handler);
+        return handler;
+    }
+
+    @Test
+    void logsEachOutageOnce() throws Exception {
+        List<String> messages = new CopyOnWriteArrayList<>();
+        Handler handler = record(messages);
         try {
             for (int outage = 1; outage <= 2; outage++) {
                 type.down = true;
@@ -93,7 +103,7 @@ class DatabaseTest {
                 database.read(type::sessions);
             }
         } finally {
-            logger.removeHandler(handler);
+            LOGGER.removeHandler(handler);
         }
     }
 
@@ -104,5 +114,79 @@ class DatabaseTest {
         assertThrows(DatabaseUnavailableException.class, () -> database.read(type::sessions));
         type.down = false;
         assertTrue(database.isReadable());
+    }
+
+    private final CountDownLatch answer = new CountDownLatch(1);
+
+    /** As the driver does it: nothing but an answer ends the wait. */
+    private Integer hang() {
+        while (true) {
+            try {
+                answer.await();
+                return 1;
+            } catch (InterruptedException e) {
+                // Goes on waiting
+            }
+        }
+    }
+
+    private static void waitFor(BooleanSupplier condition) throws InterruptedException {
+        for (int i = 0; i < 500 && !condition.getAsBoolean(); i++) {
+            Thread.sleep(10);
+        }
+        assertTrue(condition.getAsBoolean());
+    }
+
+    @Test
+    void goesOnWithANewConnectionIfAReadHangs() throws Exception {
+        Database impatient = new Database("sports2020", "Sports", type, type::connect, Duration.ofMillis(300));
+        assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+        impatient.read(type::sessions);
+        assertEquals(List.of(true, true), type.open);
+
+        answer.countDown();
+        waitFor(() -> type.open.equals(List.of(false, true)));
+        impatient.read(type::sessions);
+        assertEquals(List.of(false, true), type.open);
+    }
+
+    /** Otherwise clients that ask again and again would use up the sessions of the database. */
+    @Test
+    void opensNoMoreConnectionsIfTooManyHang() throws Exception {
+        Database impatient = new Database("sports2020", "Sports", type, type::connect, Duration.ofMillis(300));
+        List<String> messages = new CopyOnWriteArrayList<>();
+        Handler handler = record(messages);
+        try {
+            for (int i = 0; i < Database.MAX_HANGING + 2; i++) {
+                assertThrows(DatabaseUnavailableException.class, () -> impatient.read(connection -> hang()));
+            }
+        } finally {
+            LOGGER.removeHandler(handler);
+        }
+        // The first one, and then once that the limit is reached
+        assertEquals(2, messages.size());
+        assertTrue(messages.get(1).contains("restart the server"), messages.get(1));
+        assertEquals(Database.MAX_HANGING, type.open.size());
+        assertFalse(impatient.isReadable());
+
+        answer.countDown();
+        waitFor(impatient::isReadable);
+    }
+
+    @Test
+    void theNextRequestGetsItsTurnWhenAReadIsGivenUp() throws Exception {
+        Database patient = new Database("sports2020", "Sports", type, type::connect, Duration.ofSeconds(1));
+        CountDownLatch started = new CountDownLatch(1);
+        Thread first = new Thread(() -> assertThrows(DatabaseUnavailableException.class, () -> patient.read(connection -> {
+            started.countDown();
+            return hang();
+        })));
+        first.start();
+        started.await();
+        // So that the time limit of the first ends well before that of the second
+        Thread.sleep(500);
+        patient.read(type::sessions);
+        first.join();
+        answer.countDown();
     }
 }
