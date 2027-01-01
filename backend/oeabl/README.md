@@ -43,6 +43,6 @@ GitHub does not run these tests, because its machines have no OpenEdge. Run them
 The tests call the handler directly, with a fake request. They do not cover:
 
 - What PASOE does: the addresses in `deploy/Merge.properties`, the security settings, and sending the response
-- Leaving out a database that has stopped, because stopping it also ends the session that runs the tests
+- Naming a database that has stopped as unavailable, because stopping it also ends the session that runs the tests
 
 So try changes on a PASOE instance too. Use a new one, not one that others need.

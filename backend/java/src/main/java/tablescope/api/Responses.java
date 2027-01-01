@@ -44,15 +44,22 @@ public final class Responses {
         Map<Database, CompletableFuture<Boolean>> checks = new LinkedHashMap<>();
         databases.values().forEach(database -> checks.put(database, database.checkReadable()));
         List<Object> list = new ArrayList<>();
+        List<Object> unavailable = new ArrayList<>();
         for (Database database : checks.keySet()) {
             if (checks.get(database).join()) {
                 Map<String, Object> fields = object("db_id", database.id(), "label", database.label(),
                         "platform", database.type().platform());
                 addIfKnown(fields, "type", database.type().kind());
                 list.add(fields);
+            } else {
+                unavailable.add(database.id());
             }
         }
-        return Json.write(object("databases", list));
+        Map<String, Object> body = object("databases", list);
+        if (!unavailable.isEmpty()) {
+            body.put("unavailable_db_ids", unavailable);
+        }
+        return Json.write(body);
     }
 
     /** Empty if there is no such database, or if it cannot be read now. The same goes for the methods below. */

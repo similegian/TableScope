@@ -6,6 +6,7 @@ const port = Number(process.env.PORT);
 const state = {
   statsRequestCount: 0,
   offlineRemaining: 0,
+  databaseStopped: false,
   countingSince: '2026-03-08T06:00:00.250Z',
   mode: 'default'
 };
@@ -115,6 +116,7 @@ function handleControl(response, payload) {
   if (payload.action === 'reset') {
     state.statsRequestCount = 0;
     state.offlineRemaining = 0;
+    state.databaseStopped = false;
     state.countingSince = '2026-03-08T06:00:00.250Z';
     state.mode = 'default';
     writeJson(response, 200, { ok: true, state });
@@ -125,6 +127,13 @@ function handleControl(response, payload) {
   if (payload.action === 'restart-database') {
     state.statsRequestCount = 0;
     state.countingSince = '2026-03-08T07:00:00.417Z';
+    writeJson(response, 200, { ok: true, state });
+    return;
+  }
+
+  // The server still knows it, but cannot read it
+  if (payload.action === 'stop-database' || payload.action === 'start-database') {
+    state.databaseStopped = payload.action === 'stop-database';
     writeJson(response, 200, { ok: true, state });
     return;
   }
@@ -185,7 +194,18 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (url.pathname === '/api/databases') {
-    writeJson(response, 200, { databases: defaultDatabases });
+    writeJson(
+      response,
+      200,
+      state.databaseStopped
+        ? { databases: [], unavailable_db_ids: defaultDatabases.map((database) => database.db_id) }
+        : { databases: defaultDatabases }
+    );
+    return;
+  }
+
+  if (state.databaseStopped && url.pathname.startsWith('/api/databases/')) {
+    writeJson(response, 404, { error: 'Database not found' });
     return;
   }
 

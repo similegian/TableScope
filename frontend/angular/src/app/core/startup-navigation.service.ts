@@ -80,11 +80,15 @@ export class StartupNavigationService {
       return '/servers';
     }
 
-    const { databases } = response;
-    this.databaseStore.setDatabases(databases);
-    if (this.databaseStore.activeDatabase() === null) {
+    const { databases, unavailable_db_ids: unavailableIds = [] } = response;
+    this.databaseStore.setDatabases(databases, unavailableIds);
+    if (this.databaseStore.activeDatabaseId() === null) {
       // The saved session belongs to a database that is gone. Another one may use the same number
       this.sessionStore.clearSessions();
+    }
+    if (this.databaseStore.isActiveDatabaseUnavailable() || (databases.length === 0 && unavailableIds.length > 0)) {
+      // That page explains it, and lets the user try again or choose another database
+      return '/databases';
     }
     if (databases.length === 0) {
       this.fail(attempt, `No databases are configured for "${server.name}".`);

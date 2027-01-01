@@ -36,6 +36,16 @@ export async function restartMockDatabase(page: Page): Promise<void> {
   expect(response.ok()).toBeTruthy();
 }
 
+export async function setMockDatabaseStopped(page: Page, stopped: boolean): Promise<void> {
+  const response = await page.request.post(mockControlUrl, {
+    data: {
+      action: stopped ? 'stop-database' : 'start-database'
+    }
+  });
+
+  expect(response.ok()).toBeTruthy();
+}
+
 export async function addServer(page: Page): Promise<void> {
   await page.goto('/servers');
   await page.getByRole('button', { name: 'Add server' }).click();

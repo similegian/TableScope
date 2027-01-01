@@ -103,13 +103,16 @@ class ApiServerTest {
     }
 
     @Test
-    void listsOnlyDatabasesThatCanBeRead() throws Exception {
+    void tellsDatabasesThatCannotBeReadFromTheOthers() throws Exception {
         other.down = true;
         assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports \\\"2020\\\"\",\"platform\":\"Fake\","
-                + "\"type\":\"FAKE\"}]}", get("/api/databases"));
+                + "\"type\":\"FAKE\"}],\"unavailable_db_ids\":[\"other\"]}", get("/api/databases"));
         sports.down = true;
         sports.breakConnections();
-        assertEquals("{\"databases\":[]}", get("/api/databases"));
+        assertEquals("{\"databases\":[],\"unavailable_db_ids\":[\"sports2020\",\"other\"]}", get("/api/databases"));
+        sports.down = false;
+        other.down = false;
+        assertFalse(get("/api/databases").contains("unavailable_db_ids"));
     }
 
     @Test
@@ -382,8 +385,8 @@ class ApiServerTest {
             Thread.sleep(200);
             HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(other.url() + "/api/databases"))
                     .timeout(Duration.ofSeconds(8)).build(), BodyHandlers.ofString());
-            assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports\",\"platform\":\"Fake\",\"type\":\"FAKE\"}]}",
-                    response.body());
+            assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports\",\"platform\":\"Fake\",\"type\":\"FAKE\"}],"
+                            + "\"unavailable_db_ids\":[\"one\",\"two\"]}", response.body());
         } finally {
             answer.countDown();
         }

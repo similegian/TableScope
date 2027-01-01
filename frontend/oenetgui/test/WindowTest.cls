@@ -72,6 +72,18 @@ CLASS WindowTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID TriesAgainIfNoDatabaseCanBeRead():
+        Press("connect|" + GetServerId()).
+        oServer:Answer("health", "~{'version':'1'~}").
+        oServer:Answer("databases", "~{'databases':[],'unavailable_db_ids':['sales']~}").
+        Assert:IsTrue(Windows:ShowsText(oForm, 'None of the databases of "alpha & co" can be read now. Try again in a moment.')).
+        Press("first").
+        oServer:Answer("databases", "~{'databases':[~{'db_id':'sales'~}]~}").
+        oServer:Answer("sessions", "~{'sessions':[]~}").
+        Assert:Equals("monitor", oApp:Connector:Screen).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID SaysWhatWentWrongUntilDismissed():
         Press("connect|" + GetServerId()).
         oServer:RefuseWith("health", "unreachable", 0).

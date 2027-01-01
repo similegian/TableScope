@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import type { MockInstance } from 'vitest';
 
 import { routes } from '../../app.routes';
 import { DatabaseStoreService } from '../../core/database-store.service';
@@ -17,6 +18,10 @@ function clickDatabase(element: HTMLElement, index: number): void {
     throw new TypeError(`Expected database button ${String(index)} to be rendered.`);
   }
   button.click();
+}
+
+function clickTryAgain(element: HTMLElement): void {
+  element.querySelector<HTMLButtonElement>('button.button-primary')?.click();
 }
 
 describe('DatabaseSelectorPageComponent', () => {
@@ -454,6 +459,103 @@ describe('DatabaseSelectorPageComponent', () => {
       http.expectNone(`${databasesUrl}/sports2020/sessions`);
       expect(databaseStore.activeDatabaseId()).toBe('inventory');
       expect(navigateSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when databases cannot be read now', () => {
+    const databasesUrl = 'http://localhost:3001/api/databases';
+    const sports = { db_id: 'sports2020', label: 'Sports 2020' };
+    const inventory = { db_id: 'inventory', label: 'Inventory' };
+    let navigateSpy: MockInstance<Router['navigateByUrl']>;
+
+    async function openPage(answer: object): Promise<{ page: HTMLElement; update: () => Promise<void> }> {
+      const fixture = TestBed.createComponent(DatabaseSelectorPageComponent);
+      const update = async (): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fixture.detectChanges();
+      };
+      fixture.detectChanges();
+      TestBed.inject(HttpTestingController).expectOne(databasesUrl).flush(answer);
+      await update();
+      return { page: fixture.nativeElement as HTMLElement, update };
+    }
+
+    beforeEach(() => {
+      const persistence = TestBed.inject(PersistenceService);
+      persistence.write('tablescope.lastDatabase', 'sports2020');
+      persistence.write('tablescope.lastSession', 8);
+      navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    });
+
+    it('keeps the saved one and does not open the only other one', async () => {
+      const { page } = await openPage({ databases: [inventory], unavailable_db_ids: ['sports2020'] });
+
+      expect(page.querySelector('[role=alert]')?.textContent).toContain(
+        'The database "sports2020" cannot be read now. Try again, or choose another one.'
+      );
+      expect(page.querySelectorAll('button.database-card')).toHaveLength(1);
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('sports2020');
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBe(8);
+      expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens the saved one with its session once it is back', async () => {
+      const http = TestBed.inject(HttpTestingController);
+      const { page, update } = await openPage({ databases: [inventory], unavailable_db_ids: ['sports2020'] });
+
+      clickTryAgain(page);
+      clickTryAgain(page);
+      await update();
+      expect(page.querySelector('button.button-primary')?.textContent).toContain('Trying again');
+      http.expectOne(databasesUrl).flush({ databases: [sports, inventory] });
+      await update();
+      http.expectOne(`${databasesUrl}/sports2020/sessions`).flush({ sessions: [{ session_id: 8, username: 'appuser' }] });
+      await update();
+
+      expect(TestBed.inject(SessionStoreService).activeSession()?.session_id).toBe(8);
+      expect(navigateSpy).toHaveBeenCalledWith('/monitor');
+    });
+
+    it('can try again more than once', async () => {
+      const { page, update } = await openPage({ databases: [], unavailable_db_ids: ['sports2020'] });
+      expect(page.textContent).toContain('The database "sports2020" cannot be read now. Try again in a moment.');
+      expect(page.querySelector('.database-list')).toBeNull();
+
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        clickTryAgain(page);
+        TestBed.inject(HttpTestingController).expectOne(databasesUrl).flush({ databases: [], unavailable_db_ids: ['sports2020'] });
+        await update();
+        expect(page.querySelector('button.button-primary')?.textContent.trim()).toBe('Try again');
+      }
+    });
+
+    it('lets the user choose another one, without the saved session', async () => {
+      const { page, update } = await openPage({ databases: [inventory], unavailable_db_ids: ['sports2020'] });
+
+      clickDatabase(page, 0);
+      TestBed.inject(HttpTestingController).expectOne(`${databasesUrl}/inventory/sessions`).flush({ sessions: [] });
+      await update();
+
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('inventory');
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBeNull();
+      expect(navigateSpy).toHaveBeenCalledWith('/monitor');
+    });
+
+    it('does not say that none are configured if none can be read', async () => {
+      const { page } = await openPage({ databases: [], unavailable_db_ids: ['inventory', 'other'] });
+
+      expect(page.textContent).toContain('None of the databases of this server can be read now.');
+      expect(page.textContent).not.toContain('configured');
+      // It was removed, unlike the two others
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBeNull();
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBeNull();
+    });
+
+    it('opens the only one that can be read if the saved one was removed', async () => {
+      await openPage({ databases: [inventory], unavailable_db_ids: ['other'] });
+
+      expect(TestBed.inject(DatabaseStoreService).activeDatabaseId()).toBe('inventory');
+      expect(TestBed.inject(SessionStoreService).activeSessionId()).toBeNull();
     });
   });
 });

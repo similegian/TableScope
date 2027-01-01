@@ -14,9 +14,10 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 CLASS data.TableStats:
 
     DEFINE STATIC TEMP-TABLE ttDatabase NO-UNDO
-        FIELD db_id     AS CHARACTER
-        FIELD db_name   AS CHARACTER
-        FIELD db_type   AS CHARACTER
+        FIELD db_id        AS CHARACTER
+        FIELD db_name      AS CHARACTER
+        FIELD db_type      AS CHARACTER
+        FIELD is_connected AS LOGICAL
         INDEX idx0 IS PRIMARY UNIQUE
             db_id.
 
@@ -46,9 +47,10 @@ CLASS data.TableStats:
             table_num.
 
     /*------------------------------------------------------------------------------
-      Purpose: Returns all connected databases via NUM-DBS / LDBNAME().
+      Purpose: Returns all databases of this session via NUM-DBS / LDBNAME().
       Returns: ttDatabase temp-table handle.
-      Notes:   NUM-DBS still counts a database that has been stopped, so each one is checked.
+      Notes:   NUM-DBS still counts a database that has been stopped, and LDBNAME still has its name. It is not
+               connected then.
     ------------------------------------------------------------------------------*/
     METHOD STATIC PUBLIC HANDLE GetAllDatabases():
 
@@ -57,12 +59,12 @@ CLASS data.TableStats:
         EMPTY TEMP-TABLE ttDatabase.
 
         DO iDbIndex = 1 TO NUM-DBS:
-            IF NOT CONNECTED(LDBNAME(iDbIndex)) THEN NEXT.
             CREATE ttDatabase.
             ASSIGN
-                ttDatabase.db_id   = LDBNAME(iDbIndex)
-                ttDatabase.db_name = PDBNAME(iDbIndex)
-                ttDatabase.db_type = DBTYPE(iDbIndex).
+                ttDatabase.db_id        = LDBNAME(iDbIndex)
+                ttDatabase.db_name      = PDBNAME(iDbIndex)
+                ttDatabase.db_type      = DBTYPE(iDbIndex)
+                ttDatabase.is_connected = CONNECTED(LDBNAME(iDbIndex)).
         END.
 
         RETURN TEMP-TABLE ttDatabase:HANDLE.

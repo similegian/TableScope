@@ -15,6 +15,8 @@ export interface HealthResponse {
 
 export interface DatabasesResponse {
   databases: DatabaseEntry[];
+  // Those that the server knows but cannot read now. Older servers do not send it
+  unavailable_db_ids?: string[];
 }
 
 export interface SessionsResponse {
@@ -54,7 +56,16 @@ function requireList<Name extends string, Response extends Record<Name, unknown[
   };
 }
 
-const requireDatabases = requireList<'databases', DatabasesResponse>('databases', ({ db_id }) => typeof db_id === 'string' && db_id !== '');
+const requireDatabaseList = requireList<'databases', DatabasesResponse>('databases', ({ db_id }) => typeof db_id === 'string' && db_id !== '');
+
+function requireDatabases(response: DatabasesResponse): DatabasesResponse {
+  const unavailable: unknown = requireDatabaseList(response).unavailable_db_ids;
+  if (unavailable !== undefined && !(Array.isArray(unavailable) && unavailable.every((id) => typeof id === 'string'))) {
+    throw new TypeError('The answer has no usable list of unavailable databases.');
+  }
+  return response;
+}
+
 const requireSessions = requireList<'sessions', SessionsResponse>(
   'sessions',
   ({ session_id }) => typeof session_id === 'number' && Number.isInteger(session_id) && session_id > 0

@@ -22,6 +22,12 @@ To try the app with a slow server, let the activity wait for some seconds. The a
 node docs/mock-server/server.js --delay 5
 ```
 
+To try the app with a database that the server knows but cannot read, name it. Without the option it is back after a restart:
+
+```bash
+node docs/mock-server/server.js --stopped sports2020
+```
+
 Then start the Angular app in a separate terminal:
 
 ```bash
@@ -56,6 +62,6 @@ activity, and none for about half of them.
 - `GET /api/databases/{db_id}/stats?session_id={n}` — returns the stats of one session
 - `GET /api/databases/{db_id}/sessions` — returns active sessions
 - CORS headers on all responses — works with Angular dev server on a different port
-- HTTP 404 for unknown `db_id`
+- HTTP 404 for an unknown `db_id`, and for the stopped one
 - HTTP 400 for an invalid `session_id`
 - HTTP 405 for non-GET methods

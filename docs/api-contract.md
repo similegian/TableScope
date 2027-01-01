@@ -27,7 +27,8 @@ The databases that the server can read now. The list may be empty.
 {
   "databases": [
     { "db_id": "sports2020", "label": "Sports 2020", "host": "192.168.1.10", "platform": "OpenEdge", "type": "PROGRESS" }
-  ]
+  ],
+  "unavailable_db_ids": ["inventory"]
 }
 ```
 
@@ -37,6 +38,7 @@ The databases that the server can read now. The list may be empty.
 | `label` | Yes | Name to show |
 | `host`, `platform` | No | Shown to the user |
 | `type` | No | Kind of database, in the words of the platform. OpenEdge gives its `DBTYPE`, which is `"PROGRESS"` for its own databases |
+| `unavailable_db_ids` | No | Beside `databases`: the IDs of the databases that the server knows but cannot read now, for example because they have stopped. Left out if there are none. None of them is in `databases`. Without it, clients take a database that is not in the list for one that was removed |
 
 ## `GET /api/databases/{db_id}/stats`
 

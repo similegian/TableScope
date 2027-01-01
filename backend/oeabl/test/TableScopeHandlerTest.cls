@@ -32,6 +32,7 @@ CLASS TableScopeHandlerTest:
 
         Assert:Equals(200, oHandler:Get("/api/databases", "", "")).
         Assert:Equals(1, oHandler:Body:GetJsonArray("databases"):Length).
+        Assert:IsFalse(oHandler:Body:Has("unavailable_db_ids")).
 
         oDatabase = oHandler:Body:GetJsonArray("databases"):GetJsonObject(1).
         Assert:Equals("testdb",   oDatabase:GetCharacter("db_id")).

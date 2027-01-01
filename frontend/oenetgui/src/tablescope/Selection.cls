@@ -15,6 +15,8 @@ CLASS tablescope.Selection:
     /* As in the API contract */
     DEFINE PUBLIC PROPERTY Databases AS JsonArray NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY Sessions  AS JsonArray NO-UNDO GET. PRIVATE SET.
+    /* The IDs of the databases that the server knows but cannot read now */
+    DEFINE PUBLIC PROPERTY UnavailableIds AS JsonArray NO-UNDO GET. PRIVATE SET.
 
     /* ? if none is chosen. After a start this may be one that is not in the list yet */
     DEFINE PUBLIC PROPERTY DatabaseId AS CHARACTER NO-UNDO INITIAL ? GET. PRIVATE SET.
@@ -22,6 +24,17 @@ CLASS tablescope.Selection:
     DEFINE PUBLIC PROPERTY SessionId AS INT64 NO-UNDO INITIAL ? GET. PRIVATE SET.
     /* Databases give the number of an ended session to a new one, so the start tells them apart. ? if it is unknown */
     DEFINE PUBLIC PROPERTY SessionStart AS CHARACTER NO-UNDO INITIAL ? GET. PRIVATE SET.
+
+    /* The server still knows the chosen database, but cannot read it now */
+    DEFINE PUBLIC PROPERTY DatabaseUnavailable AS LOGICAL NO-UNDO
+        GET():
+            DEFINE VARIABLE i AS INTEGER NO-UNDO.
+            IF THIS-OBJECT:DatabaseId EQ ? OR VALID-OBJECT(GetDatabase()) THEN RETURN FALSE.
+            DO i = 1 TO THIS-OBJECT:UnavailableIds:Length:
+                IF THIS-OBJECT:UnavailableIds:GetCharacter(i) EQ THIS-OBJECT:DatabaseId THEN RETURN TRUE.
+            END.
+            RETURN FALSE.
+        END GET.
 
     /* Changes whenever the data on screen is of something else now */
     DEFINE PUBLIC PROPERTY Version AS CHARACTER NO-UNDO
@@ -34,12 +47,13 @@ CLASS tablescope.Selection:
         DEFINE VARIABLE oSaved AS JsonObject NO-UNDO.
 
         ASSIGN
-            oSettings              = poSettings
-            oServers               = poServers
-            THIS-OBJECT:Databases  = NEW JsonArray()
-            THIS-OBJECT:Sessions   = NEW JsonArray()
-            THIS-OBJECT:DatabaseId = JsonReader:GetText(oSettings:GetValues(), "lastDatabase")
-            oSaved                 = JsonReader:GetObject(oSettings:GetValues(), "lastSession").
+            oSettings                  = poSettings
+            oServers                   = poServers
+            THIS-OBJECT:Databases      = NEW JsonArray()
+            THIS-OBJECT:Sessions       = NEW JsonArray()
+            THIS-OBJECT:UnavailableIds = NEW JsonArray()
+            THIS-OBJECT:DatabaseId     = JsonReader:GetText(oSettings:GetValues(), "lastDatabase")
+            oSaved                     = JsonReader:GetObject(oSettings:GetValues(), "lastSession").
         THIS-OBJECT:SessionId = JsonReader:GetCount(oSaved, "session_id").
         IF THIS-OBJECT:SessionId NE ? THEN
             THIS-OBJECT:SessionStart = JsonReader:GetText(oSaved, "started_at").
@@ -66,20 +80,26 @@ CLASS tablescope.Selection:
 
     END METHOD.
 
-    /* Forgets the chosen database if it is not in the list. poList may be ? */
     METHOD PUBLIC VOID SetDatabases ( INPUT poList AS JsonArray ):
+        SetDatabases(poList, ?).
+    END METHOD.
+
+    /* Forgets the chosen database if it is not in the list, unless it is only unavailable. Both may be ? */
+    METHOD PUBLIC VOID SetDatabases ( INPUT poList AS JsonArray, INPUT poUnavailableIds AS JsonArray ):
 
         DEFINE VARIABLE oDatabase AS JsonObject NO-UNDO.
         DEFINE VARIABLE i         AS INTEGER    NO-UNDO.
 
-        THIS-OBJECT:Databases = NEW JsonArray().
+        ASSIGN
+            THIS-OBJECT:Databases      = NEW JsonArray()
+            THIS-OBJECT:UnavailableIds = (IF VALID-OBJECT(poUnavailableIds) THEN poUnavailableIds ELSE NEW JsonArray()).
         IF VALID-OBJECT(poList) THEN
             DO i = 1 TO poList:Length:
                 oDatabase = JsonReader:GetObject(poList, i).
                 IF JsonReader:GetText(oDatabase, "db_id") NE ? THEN
                     THIS-OBJECT:Databases:Add(CAST(oDatabase:Clone(), JsonObject)).
             END.
-        IF NOT VALID-OBJECT(GetDatabase()) THEN
+        IF NOT VALID-OBJECT(GetDatabase()) AND NOT THIS-OBJECT:DatabaseUnavailable THEN
             SetDatabase(?).
 
     END METHOD.

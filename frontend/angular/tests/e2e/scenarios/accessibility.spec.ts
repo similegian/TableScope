@@ -48,5 +48,14 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Databases' }).click();
     await expect(page.getByRole('button', { name: /Inventory/u })).toBeVisible();
     await expectNoProblems(page, 'databases');
+
+    await page.route('**/api/databases', (route) => route.fulfill({ json: {
+      databases: [{ db_id: 'inventory', label: 'Inventory' }],
+      unavailable_db_ids: ['sports2000']
+    } }));
+    await page.getByRole('link', { name: 'Servers' }).click();
+    await page.getByRole('link', { name: 'Databases' }).click();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expectNoProblems(page, 'unavailable database');
   });
 }

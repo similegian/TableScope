@@ -30,18 +30,20 @@ CLASS api.ResponseBuilder:
 
     /*------------------------------------------------------------------------------
       Purpose: GET /api/databases
-      Returns all connected databases discovered via NUM-DBS / LDBNAME().
+      Notes:   unavailable_db_ids has the databases that have stopped, and is omitted if there are none.
     ------------------------------------------------------------------------------*/
     METHOD PUBLIC JsonObject GetDatabases():
 
         DEFINE VARIABLE oBody      AS JsonObject NO-UNDO.
         DEFINE VARIABLE oDatabases AS JsonArray  NO-UNDO.
         DEFINE VARIABLE oDatabase  AS JsonObject NO-UNDO.
+        DEFINE VARIABLE oStopped   AS JsonArray  NO-UNDO.
         DEFINE VARIABLE hDatabases AS HANDLE     NO-UNDO.
         DEFINE VARIABLE hDb        AS HANDLE     NO-UNDO.
         DEFINE VARIABLE hQuery     AS HANDLE     NO-UNDO.
 
         oDatabases = NEW JsonArray().
+        oStopped   = NEW JsonArray().
 
         hDatabases = data.TableStats:GetAllDatabases().
         hDb        = hDatabases:DEFAULT-BUFFER-HANDLE.
@@ -53,17 +55,23 @@ CLASS api.ResponseBuilder:
         hQuery:GET-FIRST().
 
         DO WHILE NOT hQuery:QUERY-OFF-END:
-            oDatabase = NEW JsonObject().
-            oDatabase:Add("db_id",    hDb:BUFFER-FIELD("db_id"):BUFFER-VALUE).
-            oDatabase:Add("label",    hDb:BUFFER-FIELD("db_name"):BUFFER-VALUE).
-            oDatabase:Add("type",     hDb:BUFFER-FIELD("db_type"):BUFFER-VALUE).
-            oDatabase:Add("platform", "OpenEdge").
-            oDatabases:Add(oDatabase).
+            IF hDb:BUFFER-FIELD("is_connected"):BUFFER-VALUE THEN DO:
+                oDatabase = NEW JsonObject().
+                oDatabase:Add("db_id",    hDb:BUFFER-FIELD("db_id"):BUFFER-VALUE).
+                oDatabase:Add("label",    hDb:BUFFER-FIELD("db_name"):BUFFER-VALUE).
+                oDatabase:Add("type",     hDb:BUFFER-FIELD("db_type"):BUFFER-VALUE).
+                oDatabase:Add("platform", "OpenEdge").
+                oDatabases:Add(oDatabase).
+            END.
+            ELSE
+                oStopped:Add(STRING(hDb:BUFFER-FIELD("db_id"):BUFFER-VALUE)).
             hQuery:GET-NEXT().
         END.
 
         oBody = NEW JsonObject().
         oBody:Add("databases", oDatabases).
+        IF oStopped:Length GT 0 THEN
+            oBody:Add("unavailable_db_ids", oStopped).
 
         RETURN oBody.
 
