@@ -11,6 +11,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +21,9 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tablescope.FakeType;
 import tablescope.api.Responses;
@@ -39,16 +43,20 @@ class ApiServerTest {
     private final FakeType sports = new FakeType();
     private final FakeType other = new FakeType();
     private final HttpClient client = HttpClient.newHttpClient();
+    @TempDir
+    private Path folder;
+    private Path app;
     private ApiServer server;
 
     @BeforeEach
     void start() throws IOException {
+        app = folder.resolve("app");
         sports.tables = List.of(new TableCounters("customer", 12450, 320, 89, 12, true), TableCounters.notCounted("archive"));
         sports.sessions.add(new Session(8, 7, "appuser", 12301L, "REMOTE", "192.168.1.20", CONNECTED));
         sports.tablesOfSessions = Map.of(8L, List.of(new TableCounters("customer", 5, 1, 2, 3, true)));
         server = new ApiServer("localhost", 0, Set.of(APP), new Responses(List.of(
                 new Database("sports2020", "Sports \"2020\"", sports, sports::connect),
-                new Database("other", "Other", other, other::connect))));
+                new Database("other", "Other", other, other::connect))), new AppFiles(app));
     }
 
     @AfterEach
@@ -202,6 +210,62 @@ class ApiServerTest {
         "/api/databases/sports2020/stats/", "/api/databases/sports2020/other", "/x/api/health"})
     void unknownAddresses(String path) throws Exception {
         assertError(404, "Not found", path);
+    }
+
+    private void write(String file, String content) throws IOException {
+        Path path = app.resolve(file);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, content);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/,                     index.html,         text/html; charset=utf-8",
+        "/?x=1,                 index.html,         text/html; charset=utf-8",
+        "/index.html,           index.html,         text/html; charset=utf-8",
+        "/main-A1B2C3D4.js,     main-A1B2C3D4.js,   text/javascript; charset=utf-8",
+        "/styles-A1B2C3D4.css,  styles-A1B2C3D4.css, text/css; charset=utf-8",
+        "/assets/config.json,   assets/config.json, application/json",
+        "/assets/logo.svg,      assets/logo.svg,    image/svg+xml",
+        "/LICENSE,              LICENSE,            application/octet-stream",
+    })
+    void servesTheWebApp(String path, String file, String contentType) throws Exception {
+        write(file, "Content é");
+        HttpResponse<String> response = send("GET", path);
+        assertEquals(200, response.statusCode());
+        assertEquals("Content é", response.body());
+        assertEquals(contentType, response.headers().firstValue("Content-Type").orElse(""));
+        assertEquals("no-cache", response.headers().firstValue("Cache-Control").orElse(""));
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/..%5csecret.txt", "/assets/../../secret.txt",
+        "/.hidden", "/assets/.hidden", "/assets", "/assets/", "/index.html/", "/index.html%00", "/index.html::$DATA",
+        "/missing.js"})
+    void servesNothingElse(String path) throws Exception {
+        write("index.html", "app");
+        write(".hidden", "secret");
+        write("assets/.hidden", "secret");
+        Files.writeString(folder.resolve("secret.txt"), "secret");
+        assertError(404, "Not found", path);
+    }
+
+    /** The JDK takes the first name for a host and answers by itself: with 404 or 400, depending on its version. */
+    @Test
+    void servesNothingForTwoSlashes() throws Exception {
+        write("file.txt", "Content");
+        HttpResponse<String> response = send("GET", "//file.txt");
+        assertTrue(Set.of(400, 404).contains(response.statusCode()), response.toString());
+        assertFalse(response.body().contains("Content"), response.body());
+    }
+
+    @Test
+    void theAppNeverHidesTheApi() throws Exception {
+        write("api/health", "app");
+        write("api/other", "app");
+        assertTrue(get("/api/health").contains("\"status\":\"ok\""));
+        assertError(404, "Not found", "/api/other");
     }
 
     @Test

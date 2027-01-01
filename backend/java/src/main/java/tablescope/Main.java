@@ -9,6 +9,7 @@ import tablescope.api.Responses;
 import tablescope.db.Database;
 import tablescope.db.Drivers;
 import tablescope.http.ApiServer;
+import tablescope.http.AppFiles;
 
 /** Starts the server. The only argument is the settings file, by default tablescope.properties in the current folder. */
 public final class Main {
@@ -38,8 +39,12 @@ public final class Main {
         for (DatabaseSettings database : settings.databases()) {
             databases.add(new Database(database.id(), database.label(), database.type(), drivers.connector(database)));
         }
+        AppFiles appFiles = new AppFiles(file.toAbsolutePath().resolveSibling("app"));
+        if (!appFiles.exist()) {
+            System.out.println("Only the API is available, because there is no web app in " + appFiles.folder());
+        }
         try {
-            return new ApiServer(settings.host(), settings.port(), settings.allowedOrigins(), new Responses(databases));
+            return new ApiServer(settings.host(), settings.port(), settings.allowedOrigins(), new Responses(databases), appFiles);
         } catch (IOException e) {
             throw new SettingsException("Cannot listen on " + settings.host() + ", port " + settings.port() + ": " + e.getMessage());
         }
