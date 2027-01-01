@@ -18,14 +18,6 @@ import java.util.Optional;
  */
 final class PostgreSql implements DatabaseType {
 
-    /**
-     * The process number of the server identifies a session. There is no process number of the client. What the client calls itself
-     * is the best that is known about its kind.
-     */
-    private static final String SESSIONS = """
-            SELECT pid, usename, application_name, host(client_addr), backend_start
-            FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'""";
-
     @Override
     public String platform() {
         return "PostgreSQL";
@@ -53,14 +45,10 @@ final class PostgreSql implements DatabaseType {
         return Map.of("ApplicationName", "TableScope", "socketTimeout", "5");
     }
 
-    /** Without the role, PostgreSQL hides most of the other sessions, and the list would be wrong without an error. */
     @Override
     public void prepare(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute("SET default_transaction_read_only = on");
-        }
-        if (!query(connection, "SELECT pg_has_role('pg_read_all_stats', 'USAGE')", row -> row.getBoolean(1)).get(0)) {
-            throw new SQLException("The user needs the role pg_read_all_stats");
         }
     }
 
@@ -116,24 +104,20 @@ final class PostgreSql implements DatabaseType {
         return name.contains(".") || name.contains("\"") ? '"' + name.replace("\"", "\"\"") + '"' : name;
     }
 
-    /** PostgreSQL has no counters per session. */
+    /** PostgreSQL has no counters per session, so there is none to choose. The same goes for the methods below. */
     @Override
-    public List<TableCounters> counters(Connection connection, Session session) {
+    public List<Session> sessions(Connection connection) {
         return List.of();
     }
 
     @Override
-    public List<Session> sessions(Connection connection) throws SQLException {
-        return query(connection, SESSIONS, PostgreSql::session);
+    public Optional<Session> session(Connection connection, long id) {
+        return Optional.empty();
     }
 
     @Override
-    public Optional<Session> session(Connection connection, long id) throws SQLException {
-        return query(connection, SESSIONS + " AND pid = ?", PostgreSql::session, id).stream().findFirst();
-    }
-
-    private static Session session(ResultSet row) throws SQLException {
-        return new Session(row.getLong(1), null, row.getString(2), null, row.getString(3), row.getString(4), time(row, 5));
+    public List<TableCounters> counters(Connection connection, Session session) {
+        return List.of();
     }
 
     private static Instant time(ResultSet row, int column) throws SQLException {

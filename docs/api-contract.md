@@ -75,7 +75,8 @@ If there is no such session, or the database has no counters per session, `table
 
 ## `GET /api/databases/{db_id}/sessions`
 
-The active sessions of the database.
+The active sessions of the database, from which the user can choose one to look at. The list is empty if the database has no counters
+per session.
 
 ```json
 {

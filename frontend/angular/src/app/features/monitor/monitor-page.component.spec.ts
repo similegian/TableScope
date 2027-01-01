@@ -427,6 +427,16 @@ describe('MonitorPageComponent', () => {
       expect(texts('select[aria-label="Session selector"] option')).toEqual(['All sessions', '7 · app', '21 · unknown user']);
     });
 
+    it('offers only all sessions when the list is empty, as for a database without counters per session', async () => {
+      server.sessions = [];
+      await open();
+
+      expect(texts('select[aria-label="Session selector"] option')).toEqual(['All sessions']);
+      expect(server.lastSessionId).toBeNull();
+      expect(tableNames()).toEqual(['customer', 'idle']);
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('shows the session that was restored at startup', async () => {
       const sessionStore = TestBed.inject(SessionStoreService);
       sessionStore.setSessions(server.sessions);

@@ -54,12 +54,7 @@ of `localhost` counts as another address.
 
 For OpenEdge, the user needs only `SELECT` on `PUB."_File"`, `PUB."_TableStat"`, `PUB."_UserTableStat"`, `PUB."_Connect"` and `PUB."_DbStatus"`.
 
-For PostgreSQL, it needs only a role that shows the sessions of other users. Without it, the server does not list the database:
-
-```sql
-CREATE USER tablescope PASSWORD '...';
-GRANT pg_read_all_stats TO tablescope;
-```
+For PostgreSQL, a user without any rights on the tables is enough: `CREATE USER tablescope PASSWORD '...';`
 
 ## PostgreSQL
 
@@ -67,7 +62,7 @@ It needs version 15 or later.
 
 - Reads are the rows that PostgreSQL fetched, by scans of the table and by indexes.
 - Activity appears after its transaction has ended, and up to 10 seconds later.
-- There are no counters per session, so a selected session has no tables.
+- There are no counters per session, so the apps offer only all sessions.
 - Tables have the name of their schema in front, except those in `public`. So a new table never changes the name of another one,
   under which pins and thresholds are saved.
 - Partitions are in the list, but the partitioned table is not, because PostgreSQL counts nothing for it. Temporary tables are not

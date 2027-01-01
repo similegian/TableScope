@@ -2,7 +2,7 @@ package tablescope.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,7 +11,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,8 +39,6 @@ class PostgreSqlDatabaseTest {
             execute(connection, "CREATE DATABASE " + PostgreSqlTestDatabase.NAME);
             // As in the README
             execute(connection, "CREATE USER tablescope PASSWORD '" + PostgreSqlTestDatabase.PASSWORD + "'");
-            execute(connection, "GRANT pg_read_all_stats TO tablescope");
-            execute(connection, "CREATE USER without_role PASSWORD '" + PostgreSqlTestDatabase.PASSWORD + "'");
         }
         try (Connection connection = testDatabase.connectAsOwner(PostgreSqlTestDatabase.NAME)) {
             execute(connection, "CREATE TABLE customer (id integer PRIMARY KEY, name text)");
@@ -124,8 +122,11 @@ class PostgreSqlDatabaseTest {
         assertEquals("{\"databases\":[{\"db_id\":\"testdb\",\"label\":\"Test\",\"platform\":\"PostgreSQL\"}]}", responses.databases());
         String stats = responses.stats("testdb").orElseThrow();
         assertTrue(stats.contains("\"counting_since\":\"") && stats.contains("{\"table_name\":\"sales.customer\",\"reads\":"), stats);
-        String ofSession = responses.sessionStats("testdb", processNumber(owner)).orElseThrow();
-        assertTrue(ofSession.contains("\"tables\":[]") && ofSession.contains("\"session_started_at\":\""), ofSession);
+        // No counters per session, so there is none to choose, and one that exists is like an unknown one
+        assertEquals("{\"sessions\":[]}", responses.sessions("testdb").orElseThrow());
+        long id = Sql.query(owner, "SELECT pg_backend_pid()", row -> row.getLong(1)).get(0);
+        String ofSession = responses.sessionStats("testdb", id).orElseThrow();
+        assertTrue(ofSession.contains("\"tables\":[]") && !ofSession.contains("session_started_at"), ofSession);
     }
 
     @Test
@@ -154,51 +155,25 @@ class PostgreSqlDatabaseTest {
         }
     }
 
+    /** PostgreSQL hides nothing of what the server reads, so the user in the README needs no rights. */
     @Test
-    void listsTheClientsOfThisDatabaseUntilTheyEnd() throws Exception {
-        Instant before = Instant.now().minusSeconds(1);
-        Session session;
-        try (Connection client = testDatabase.connectAsOwner(PostgreSqlTestDatabase.NAME);
-                Connection other = testDatabase.connectAsOwner("postgres")) {
-            long id = processNumber(client);
-            List<Session> sessions = database.read(type::sessions);
-            session = sessions.stream().filter(listed -> listed.id() == id).findFirst().orElseThrow();
-            assertEquals("postgres", session.username());
-            assertEquals("127.0.0.1", session.clientAddress());
-            assertEquals("TableScope", session.clientType());
-            assertNull(session.pid());
-            assertTrue(session.startedAt().isAfter(before) && session.startedAt().isBefore(Instant.now().plusSeconds(1)));
-            assertEquals(Optional.of(session), database.read(connection -> type.session(connection, id)));
-
-            long otherId = processNumber(other);
-            assertFalse(sessions.stream().anyMatch(listed -> listed.id() == otherId));
-            // The server itself is a client too
-            long ownId = database.read(PostgreSqlDatabaseTest::processNumber);
-            assertTrue(sessions.stream().anyMatch(listed -> listed.id() == ownId && listed.username().equals("tablescope")));
-            // No counters per session
-            assertEquals(List.of(), database.read(connection -> type.counters(connection, session)));
+    void aUserWithoutRightsSeesTheSameAsTheOwner() throws Exception {
+        work("INSERT INTO customer VALUES (101, 'x')", "INSERT INTO sales.customer VALUES (101)");
+        for (String table : List.of("customer", "sales.customer")) {
+            assertThrows(SQLException.class, () -> database.read(
+                    connection -> Sql.query(connection, "SELECT id FROM " + table, row -> row.getLong(1))));
         }
-        for (int i = 0; i < 100 && find(session.id()).isPresent(); i++) {
-            Thread.sleep(50);
+
+        assertTrue(counters("sales.customer").creates() > 0);
+        assertEquals(Set.copyOf(type.counters(owner)), Set.copyOf(database.read(type::counters)));
+        execute(owner, "SELECT pg_stat_reset()");
+        assertEquals(type.countingSince(owner), since());
+        for (String view : List.of("pg_stat_database WHERE datname = current_database()", "pg_stat_bgwriter", "pg_stat_archiver")) {
+            String sql = "SELECT stats_reset::text FROM " + view;
+            String time = Sql.query(owner, sql, row -> row.getString(1)).get(0);
+            assertNotNull(time);
+            assertEquals(time, database.read(connection -> Sql.query(connection, sql, row -> row.getString(1))).get(0));
         }
-        assertEquals(Optional.empty(), find(session.id()));
-        assertEquals(Optional.empty(), find(Long.MAX_VALUE));
-    }
-
-    private Optional<Session> find(long id) throws Exception {
-        return database.read(connection -> type.session(connection, id));
-    }
-
-    private static long processNumber(Connection connection) throws SQLException {
-        return Sql.query(connection, "SELECT pg_backend_pid()", row -> row.getLong(1)).get(0);
-    }
-
-    /** Otherwise the list of sessions would be too short, without an error. */
-    @Test
-    void needsTheRoleToSeeAllSessions() {
-        Database withoutRole = testDatabase.connect("without_role");
-        assertFalse(withoutRole.isReadable());
-        assertThrows(DatabaseUnavailableException.class, () -> withoutRole.read(type::sessions));
     }
 
     @Test

@@ -47,10 +47,10 @@ public interface DatabaseType {
     /** Every table, with the counters of all sessions together. */
     List<TableCounters> counters(Connection connection) throws SQLException;
 
-    /** Every table, with the counters of one session. Empty if the database has no counters per session. */
+    /** Every table, with the counters of one session. */
     List<TableCounters> counters(Connection connection, Session session) throws SQLException;
 
-    /** The sessions of clients, without the processes of the database itself. */
+    /** The sessions of clients, without the processes of the database itself. Empty if the database has no counters per session. */
     List<Session> sessions(Connection connection) throws SQLException;
 
     /** One of these sessions. */
