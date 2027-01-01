@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -26,18 +27,24 @@ public final class ApiServer implements AutoCloseable {
     private static final Pattern DATABASE_PATH = Pattern.compile("/api/databases/([^/]+)/(stats|sessions)");
     private static final Pattern POSITIVE_INTEGER = Pattern.compile("0*[1-9][0-9]*");
 
+    /** The value of the header Host: a name or an address, and maybe a port. */
+    private static final Pattern HOST = Pattern.compile("(\\[[0-9a-f:.]+]|[^:\\[]+)(:[0-9]*)?");
+    private static final Pattern IP_ADDRESS = Pattern.compile("\\[.+]|[0-9]{1,3}(\\.[0-9]{1,3}){3}");
+
     private final Responses responses;
     private final AppFiles appFiles;
     private final Set<String> allowedOrigins;
+    private final Set<String> allowedHosts;
     private final HttpServer server;
     private final ExecutorService threads = Executors.newFixedThreadPool(THREADS);
     private final String host;
 
-    /** Starts at once. */
-    public ApiServer(String host, int port, Set<String> allowedOrigins, Responses responses, AppFiles appFiles)
-            throws IOException {
+    /** Starts at once. The allowed hosts are in small letters. */
+    public ApiServer(String host, int port, Set<String> allowedOrigins, Set<String> allowedHosts, Responses responses,
+            AppFiles appFiles) throws IOException {
         this.host = host;
         this.allowedOrigins = allowedOrigins;
+        this.allowedHosts = allowedHosts;
         this.responses = responses;
         this.appFiles = appFiles;
         this.server = HttpServer.create();
@@ -105,7 +112,9 @@ public final class ApiServer implements AutoCloseable {
             }
 
             Answer answer;
-            if (method.equals("GET")) {
+            if (!isAllowedHost(exchange.getRequestHeaders().getFirst("Host"))) {
+                answer = Answer.error(403, "Host name not allowed. See allowed.hosts in the settings");
+            } else if (method.equals("GET")) {
                 answer = get(exchange);
             } else {
                 headers.set("Allow", "GET");
@@ -121,6 +130,20 @@ public final class ApiServer implements AutoCloseable {
                 exchange.getResponseBody().write(answer.body());
             }
         }
+    }
+
+    /**
+     * A website can let its own name point to this computer. For the browser, the API would then belong to that website, and CORS
+     * would not protect it. That does not work with an IP address, so those are always allowed.
+     */
+    private boolean isAllowedHost(String header) {
+        Matcher matcher = HOST.matcher(header == null ? "" : header.toLowerCase(Locale.ROOT));
+        if (!matcher.matches()) {
+            return false;
+        }
+        String name = matcher.group(1);
+        return name.equals("localhost") || name.equalsIgnoreCase(host) || allowedHosts.contains(name)
+                || IP_ADDRESS.matcher(name).matches();
     }
 
     /** The details of an unexpected error go to the log and never to the client. */

@@ -94,7 +94,10 @@ If a database is missing, the server cannot read it. The reason is in the window
 ## Opening it from other computers
 
 Set `host` in `tablescope.properties` to the name or address of this computer in your network, and use that in the browser and as the
-base URL. Allow only computers that you trust, for example with a firewall, and do not make the server reachable from the internet.
+base URL. If you open it by other names too, or set `host` to `0.0.0.0`, list the names in `allowed.hosts`. The server answers other
+names with an error, so that no website can read it through your browser.
+
+Allow only computers that you trust, for example with a firewall, and do not make the server reachable from the internet.
 
 ## Updating
 

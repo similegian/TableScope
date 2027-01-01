@@ -44,7 +44,8 @@ public final class Main {
             System.out.println("Only the API is available, because there is no web app in " + appFiles.folder());
         }
         try {
-            return new ApiServer(settings.host(), settings.port(), settings.allowedOrigins(), new Responses(databases), appFiles);
+            return new ApiServer(settings.host(), settings.port(), settings.allowedOrigins(), settings.allowedHosts(),
+                    new Responses(databases), appFiles);
         } catch (IOException e) {
             throw new SettingsException("Cannot listen on " + settings.host() + ", port " + settings.port() + ": " + e.getMessage());
         }

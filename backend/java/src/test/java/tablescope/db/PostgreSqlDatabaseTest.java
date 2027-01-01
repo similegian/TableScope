@@ -202,6 +202,7 @@ class PostgreSqlDatabaseTest {
         execute(owner, "SELECT pg_stat_reset()");
         Instant before = since();
         execute(owner, "SELECT pg_stat_reset_shared('bgwriter')");
+        execute(owner, "SELECT pg_stat_reset_shared('archiver')");
         assertEquals(before, since());
     }
 
