@@ -28,7 +28,8 @@ put these next to each other, and run `java -jar tablescope.jar` there:
 
 It needs version 15 or later.
 
-- Reads are the rows that PostgreSQL fetched, by scans of the table and by indexes.
+- Reads are the rows that PostgreSQL fetched, by scans of the table and by indexes. It does not count rows that it took from an index
+  alone (index-only scans), so a table that is only read that way shows no reads.
 - Activity appears after its transaction has ended, and up to 10 seconds later.
 - There are no counters per session, so the apps offer only all sessions.
 - Tables have the name of their schema in front, except those in `public`. So a new table never changes the name of another one,
@@ -36,12 +37,17 @@ It needs version 15 or later.
 - Partitions are in the list, but the partitioned table is not, because PostgreSQL counts nothing for it. Temporary tables are not
   in the list either.
 - The counters survive a normal restart, but not a crash. `counting_since` is the time of the last reset or crash.
-- With `track_counts = off`, all tables are marked as not counted.
+- Resetting the statistics of a single table or index changes `counting_since` too, although the other tables keep their counters.
+  PostgreSQL gives the same time for both kinds of reset.
+- With `track_counts = off`, all tables are marked as not counted. The server sees only the setting of its own sessions. If an
+  administrator sets it for some users only, that can be wrong.
 
 ## Hanging reads
 
 If a read takes longer than 5 seconds, the server gives up that connection, and the database counts as one that cannot be read now.
 If three connections hang, it opens no more until one of them ends, and the log says so. If they never end, restart the server.
+
+The list of databases takes at most about 6 seconds, and leaves out those that have not answered by then.
 
 ## Tests
 

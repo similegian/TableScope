@@ -52,6 +52,7 @@ class SettingsTest {
         assertEquals("localhost", settings.host());
         assertEquals(8080, settings.port());
         assertEquals(Set.of(), settings.allowedOrigins());
+        assertEquals(Set.of(), settings.allowedHosts());
         assertEquals("sports2020", settings.databases().get(0).label());
     }
 
@@ -61,11 +62,13 @@ class SettingsTest {
                 host=0.0.0.0
                 port=9000
                 allowed.origins=http://localhost:4200, https://app.example
+                allowed.hosts=Server.example, server
                 database.sports2020.label=Sports 2020
                 """);
         assertEquals("0.0.0.0", settings.host());
         assertEquals(9000, settings.port());
         assertEquals(Set.of("http://localhost:4200", "https://app.example"), settings.allowedOrigins());
+        assertEquals(Set.of("server.example", "server"), settings.allowedHosts());
         DatabaseSettings database = settings.databases().get(0);
         assertEquals("sports2020", database.id());
         assertEquals("Sports 2020", database.label());
@@ -100,6 +103,8 @@ class SettingsTest {
         "port=abc                              | 65535",
         "allowed.origins=*                     | allowed.origins",
         "allowed.origins=http://localhost:4200/ | allowed.origins",
+        "allowed.hosts=*                       | allowed.hosts",
+        "allowed.hosts=server:8080             | allowed.hosts",
         "database.sports2020.url=jdbc:x;Password=y | not in the URL",
     })
     void saysWhatIsWrong(String line, String expected) {

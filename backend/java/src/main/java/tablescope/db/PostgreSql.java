@@ -58,13 +58,14 @@ final class PostgreSql implements DatabaseType {
      * <ul>
      * <li>A reset, also of a single table, sets the time of the database.
      * <li>A crash sets all counters to zero, but removes the time of the database. Only the statistics of the whole server have the
-     * time then. They can also be reset one by one, which says nothing about tables, so the oldest time counts.
+     * time then. They can also be reset one by one, which says nothing about tables, so the oldest time counts, and only if the
+     * database has none of its own.
      * </ul>
      */
     @Override
     public Instant countingSince(Connection connection) throws SQLException {
         return query(connection, """
-                SELECT GREATEST(
+                SELECT COALESCE(
                     (SELECT stats_reset FROM pg_stat_database WHERE datname = current_database()),
                     LEAST((SELECT stats_reset FROM pg_stat_bgwriter), (SELECT stats_reset FROM pg_stat_archiver)))
                 """, row -> time(row, 1)).get(0);

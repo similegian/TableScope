@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import tablescope.db.Database;
 import tablescope.db.DatabaseType;
 import tablescope.db.DatabaseUnavailableException;
@@ -38,10 +39,13 @@ public final class Responses {
         return Json.write(object("status", "ok", "version", API_VERSION, "timestamp", now()));
     }
 
+    /** Checks all at once, so that one that hangs does not hide the others. */
     public String databases() {
+        Map<Database, CompletableFuture<Boolean>> checks = new LinkedHashMap<>();
+        databases.values().forEach(database -> checks.put(database, database.checkReadable()));
         List<Object> list = new ArrayList<>();
-        for (Database database : databases.values()) {
-            if (database.isReadable()) {
+        for (Database database : checks.keySet()) {
+            if (checks.get(database).join()) {
                 Map<String, Object> fields = object("db_id", database.id(), "label", database.label(),
                         "platform", database.type().platform());
                 addIfKnown(fields, "type", database.type().kind());

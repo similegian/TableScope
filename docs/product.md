@@ -138,4 +138,7 @@ Leaving out accounts keeps it easy to set up. It only reads statistics: it never
 - **PostgreSQL offers only all sessions,** because it has no counters per session. It also shows activity only after the transaction
   has ended, and up to 10 seconds later. It keeps its counters over a normal restart, so "Since Database Start" can
   reach further back.
+- **PostgreSQL does not count every read.** Rows taken from an index alone are missing, so a table can look less active than it is.
+- **Resetting one table in PostgreSQL** looks like a reset of all. The app then shows the older activity of the other tables again.
+  Reset the baseline afterwards.
 - **Only OpenEdge and PostgreSQL so far,** and PostgreSQL only with the Java server.

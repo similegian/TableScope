@@ -5,6 +5,7 @@ import java.lang.System.Logger.Level;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +29,9 @@ public final class Database {
     /** For waiting until it is the request's turn, and again for the read. The apps give up after 10 seconds. */
     private static final Duration TIME_LIMIT = Duration.ofSeconds(5);
 
+    /** Longer than one read, but short enough for the apps. Waiting for a turn and then for the read could take 10 seconds. */
+    private static final Duration CHECK_LIMIT = Duration.ofSeconds(6);
+
     /** Each one still is a session of the database, and clients ask again and again. */
     static final int MAX_HANGING = 3;
 
@@ -40,6 +44,7 @@ public final class Database {
     private final AtomicInteger hanging = new AtomicInteger();
     private Reader reader = new Reader();
     private volatile boolean problemLogged;
+    private CompletableFuture<Boolean> check;
 
     public Database(String id, String label, DatabaseType type, Connector connector) {
         this(id, label, type, connector, TIME_LIMIT);
@@ -111,21 +116,29 @@ public final class Database {
         } catch (ExecutionException e) {
             throw unwrap(e);
         } catch (TimeoutException e) {
-            // Before cancel, because the thread may end right after it
-            hanging.incrementAndGet();
-            if (task.cancel(false)) {
-                reader = new Reader();
-                logProblem("Gave up a connection to", "no answer within " + timeLimitMillis + " ms");
-                // Always, because it is another problem than the first one, and may need the administrator
-                if (hanging.get() >= MAX_HANGING) {
-                    LOG.log(Level.WARNING, MAX_HANGING + " connections to " + id + " hang, so the server opens no more until one of "
-                            + "them ends. If that does not happen, restart the server");
-                }
-            } else {
-                // It was ready just after the time limit. The next request can use the connection
-                hanging.decrementAndGet();
-            }
+            giveUp(task, "no answer within " + timeLimitMillis + " ms");
             throw new DatabaseUnavailableException(id);
+        } catch (InterruptedException e) {
+            // The thread still uses the connection, so the next request must not
+            giveUp(task, "the request was interrupted");
+            throw e;
+        }
+    }
+
+    private void giveUp(FutureTask<?> task, String reason) {
+        // Before cancel, because the thread may end right after it
+        hanging.incrementAndGet();
+        if (task.cancel(false)) {
+            reader = new Reader();
+            logProblem("Gave up a connection to", reason);
+            // Always, because it is another problem than the first one, and may need the administrator
+            if (hanging.get() >= MAX_HANGING) {
+                LOG.log(Level.WARNING, MAX_HANGING + " connections to " + id + " hang, so the server opens no more until one of "
+                        + "them ends. If that does not happen, restart the server");
+            }
+        } else {
+            // It was ready just after that. The next request can use the connection
+            hanging.decrementAndGet();
         }
     }
 
@@ -153,6 +166,21 @@ public final class Database {
             logProblem("Cannot read", e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * The same as {@link #isReadable}, but does not wait for it, so that several databases can be checked at once. False if it takes
+     * too long. Requests share a check that is still running, so there is never more than one thread for it.
+     */
+    public synchronized CompletableFuture<Boolean> checkReadable() {
+        if (check == null || check.isDone()) {
+            check = CompletableFuture.supplyAsync(this::isReadable, task -> {
+                Thread thread = new Thread(task, "check " + id);
+                thread.setDaemon(true);
+                thread.start();
+            });
+        }
+        return check.copy().completeOnTimeout(false, CHECK_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** Only the first time, because clients ask again and again. */

@@ -5,19 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +58,7 @@ class ApiServerTest {
         sports.tables = List.of(new TableCounters("customer", 12450, 320, 89, 12, true), TableCounters.notCounted("archive"));
         sports.sessions.add(new Session(8, 7, "appuser", 12301L, "REMOTE", "192.168.1.20", CONNECTED));
         sports.tablesOfSessions = Map.of(8L, List.of(new TableCounters("customer", 5, 1, 2, 3, true)));
-        server = new ApiServer("localhost", 0, Set.of(APP), new Responses(List.of(
+        server = new ApiServer("localhost", 0, Set.of(APP), Set.of("server.example"), new Responses(List.of(
                 new Database("sports2020", "Sports \"2020\"", sports, sports::connect),
                 new Database("other", "Other", other, other::connect))), new AppFiles(app));
     }
@@ -311,5 +315,66 @@ class ApiServerTest {
         assertEquals("GET", allowed.headers().firstValue("Access-Control-Allow-Methods").orElse(""));
         assertEquals(405, send("OPTIONS", "/api/health", "Origin", "http://evil.example", "Access-Control-Request-Method", "GET")
                 .statusCode());
+    }
+
+    /** The client of the JDK does not let the tests choose the host. */
+    private String statusForHost(String header) throws Exception {
+        URI url = URI.create(server.url());
+        try (Socket socket = new Socket(url.getHost(), url.getPort())) {
+            socket.getOutputStream().write(("GET /api/databases HTTP/1.1\r\n" + header + "Connection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8).split(" ")[1];
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "localhost:8080", "LOCALHOST:8080", "127.0.0.1:8080", "192.168.1.10", "[::1]:8080",
+        "server.example:8080", "Server.Example"})
+    void answersToItsOwnNamesAndToAddresses(String host) throws Exception {
+        assertEquals("200", statusForHost("Host: " + host + "\r\n"));
+    }
+
+    /** Otherwise a website whose name points to this computer could read the API. */
+    @ParameterizedTest
+    @ValueSource(strings = {"evil.example", "evil.example:8080", "localhost.evil.example", "127.0.0.1.evil.example", "localhost:x",
+        "[evil.example]", ""})
+    void refusesOtherHosts(String host) throws Exception {
+        assertEquals("403", statusForHost("Host: " + host + "\r\n"));
+    }
+
+    /** The apps give up after 10 seconds. */
+    @Test
+    void hangingDatabasesDoNotHideTheOthers() throws Exception {
+        CountDownLatch answer = new CountDownLatch(1);
+        FakeType hanging = new FakeType();
+        hanging.whileReading = () -> {
+            try {
+                answer.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        List<Database> databases = List.of(
+                new Database("one", "One", hanging, () -> {
+                    hanging.whileReading.run();
+                    return hanging.connect();
+                }),
+                new Database("two", "Two", hanging, () -> {
+                    hanging.whileReading.run();
+                    return hanging.connect();
+                }),
+                new Database("sports2020", "Sports", sports, sports::connect));
+        try (ApiServer other = new ApiServer("localhost", 0, Set.of(), Set.of(), new Responses(databases), new AppFiles(app))) {
+            // Its turn comes first, so the list would have to wait twice
+            client.sendAsync(HttpRequest.newBuilder(URI.create(other.url() + "/api/databases/one/stats")).build(),
+                    BodyHandlers.discarding());
+            Thread.sleep(200);
+            HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(other.url() + "/api/databases"))
+                    .timeout(Duration.ofSeconds(8)).build(), BodyHandlers.ofString());
+            assertEquals("{\"databases\":[{\"db_id\":\"sports2020\",\"label\":\"Sports\",\"platform\":\"Fake\",\"type\":\"FAKE\"}]}",
+                    response.body());
+        } finally {
+            answer.countDown();
+        }
     }
 }

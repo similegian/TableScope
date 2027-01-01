@@ -2,14 +2,17 @@ package tablescope.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -188,5 +191,27 @@ class DatabaseTest {
         patient.read(type::sessions);
         first.join();
         answer.countDown();
+    }
+
+    /** The thread goes on with its connection, so the next request needs another one. */
+    @Test
+    void anInterruptedRequestDoesNotShareItsConnection() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicReference<Connection> first = new AtomicReference<>();
+        Thread request = new Thread(() -> {
+            assertThrows(DatabaseUnavailableException.class, () -> database.read(connection -> {
+                first.set(connection);
+                started.countDown();
+                return hang();
+            }));
+        });
+        request.start();
+        started.await();
+        request.interrupt();
+        request.join();
+        assertNotSame(first.get(), database.read(connection -> connection));
+
+        answer.countDown();
+        waitFor(() -> type.open.equals(List.of(false, true)));
     }
 }

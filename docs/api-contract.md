@@ -106,6 +106,7 @@ Every error has a matching HTTP status and this body. The text must not reveal i
 | Situation | Status |
 |---|---|
 | `session_id` is there, but is not a positive integer. That includes an empty one | 400 |
+| The server does not accept the host name in the address. A server may check that, so that no website can use its own name for it | 403 |
 | Unknown address, or a `db_id` that is not in the list of databases | 404 |
 | Method other than GET | 405 |
 | Anything unexpected | 500 |

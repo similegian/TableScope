@@ -13,17 +13,20 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tablescope.db.DatabaseType;
 
 /** What the user has written in tablescope.properties. */
-public record Settings(String host, int port, Set<String> allowedOrigins, List<DatabaseSettings> databases) {
+public record Settings(String host, int port, Set<String> allowedOrigins, Set<String> allowedHosts,
+        List<DatabaseSettings> databases) {
 
-    private static final Set<String> SERVER_KEYS = Set.of("host", "port", "allowed.origins");
+    private static final Set<String> SERVER_KEYS = Set.of("host", "port", "allowed.origins", "allowed.hosts");
     private static final Set<String> DATABASE_KEYS = Set.of("label", "type", "url", "user", "password", "password.env");
     private static final Pattern DATABASE_KEY = Pattern.compile("database\\.([^.]*)\\.(.+)");
     private static final Pattern DATABASE_ID = Pattern.compile("[a-z0-9_-]+");
+    private static final Pattern HOST_NAME = Pattern.compile("[a-z0-9._-]+");
 
     public static Settings read(Path file, Map<String, String> environment) {
         Properties properties = new Properties();
@@ -56,6 +59,7 @@ public record Settings(String host, int port, Set<String> allowedOrigins, List<D
                 properties.getProperty("host", "localhost").strip(),
                 port(properties.getProperty("port", "8080").strip()),
                 origins(properties.getProperty("allowed.origins", "")),
+                hosts(properties.getProperty("allowed.hosts", "")),
                 List.copyOf(parsed));
     }
 
@@ -114,14 +118,28 @@ public record Settings(String host, int port, Set<String> allowedOrigins, List<D
     }
 
     private static Set<String> origins(String text) {
-        Set<String> origins = new LinkedHashSet<>();
+        return list(text, Settings::checkOrigin);
+    }
+
+    /** In small letters, because capitals make no difference in the name of a computer. */
+    private static Set<String> hosts(String text) {
+        return list(text.toLowerCase(Locale.ROOT), host -> {
+            if (!HOST_NAME.matcher(host).matches()) {
+                throw new SettingsException("allowed.hosts needs names such as server.example, without http:// or a port: " + host);
+            }
+            return host;
+        });
+    }
+
+    private static Set<String> list(String text, UnaryOperator<String> check) {
+        Set<String> values = new LinkedHashSet<>();
         for (String part : text.split(",")) {
-            String origin = part.strip();
-            if (!origin.isEmpty()) {
-                origins.add(checkOrigin(origin));
+            String value = part.strip();
+            if (!value.isEmpty()) {
+                values.add(check.apply(value));
             }
         }
-        return Set.copyOf(origins);
+        return Set.copyOf(values);
     }
 
     /** Browsers send exactly this form, so anything else would never match. That includes *, which would allow every website. */
