@@ -30,13 +30,16 @@ The build stops if a security setting could not be changed, for example because 
 - **Speed:** `_UserTableStat` has an index only on its record number. Searching it by session or table reads the records of all
   sessions before that one, for every table: 28 seconds with 800 tables and user number 50. `TableStats.cls` calculates the record numbers instead.
 - **Tables that are not counted:** tables outside `-tablerangesize` have no statistics record. Idle ones inside it do.
+- **Tables with the same name:** SQL can make them if their owners differ. Only then, all but the one of `PUB` get the owner in front. So
+  a new table can change the name of an older one, and take over the pins and thresholds that are saved under it.
 - **Errors:** details go to the agent log and never to the client. PASOE itself refuses `TRACE` and non-standard methods, with an
   HTML page, before they reach the handler.
 
 ## Tests
 
 Run `$DLC/bin/proant test` in this folder. It creates a small database in `build/`, starts it, runs the ABLUnit tests in `test/`,
-and stops it again. It needs only OpenEdge, but no PASOE instance.
+and stops it again. It needs only OpenEdge, but no PASOE instance. For a moment the database also uses port 23853. If that is not
+free, choose another one with `-Dtest.db.port=`.
 
 GitHub does not run these tests, because its machines have no OpenEdge. Run them before opening a pull request.
 

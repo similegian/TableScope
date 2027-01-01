@@ -36,6 +36,8 @@ CLASS data.TableStats:
     DEFINE STATIC TEMP-TABLE ttTableStats NO-UNDO
         FIELD table_num     AS INTEGER
         FIELD table_name    AS CHARACTER
+        FIELD file_name     AS CHARACTER
+        FIELD file_owner    AS CHARACTER
         FIELD reads         AS INT64
         FIELD creates       AS INT64
         FIELD updates       AS INT64
@@ -44,7 +46,9 @@ CLASS data.TableStats:
         INDEX idx0 IS PRIMARY UNIQUE
             table_name
         INDEX idx1 IS UNIQUE
-            table_num.
+            table_num
+        INDEX idx2
+            file_name.
 
     /*------------------------------------------------------------------------------
       Purpose: Returns all databases of this session via NUM-DBS / LDBNAME().
@@ -228,12 +232,16 @@ CLASS data.TableStats:
 
     /*------------------------------------------------------------------------------
       Purpose: Adds every table to ttTableStats, as not counted.
+      Notes:   Tables made with SQL can have the same name if their owners differ. Only then, all but the one of
+               PUB keep the owner in front. The Java backend does the same, so that saved pins and thresholds fit both.
     ------------------------------------------------------------------------------*/
     METHOD PRIVATE STATIC VOID LoadTables
         ( INPUT pcDbLogicalName AS CHARACTER ):
 
         DEFINE VARIABLE hFileBuffer AS HANDLE NO-UNDO.
         DEFINE VARIABLE hQuery      AS HANDLE NO-UNDO.
+
+        DEFINE BUFFER bOther FOR ttTableStats.
 
         CREATE BUFFER hFileBuffer FOR TABLE SUBSTITUTE("&1._File", pcDbLogicalName).
         CREATE QUERY hQuery.
@@ -246,8 +254,18 @@ CLASS data.TableStats:
             CREATE ttTableStats.
             ASSIGN
                 ttTableStats.table_num  = hFileBuffer:BUFFER-FIELD("_File-Number"):BUFFER-VALUE
-                ttTableStats.table_name = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE.
+                ttTableStats.file_name  = hFileBuffer:BUFFER-FIELD("_File-Name"):BUFFER-VALUE
+                ttTableStats.file_owner = hFileBuffer:BUFFER-FIELD("_Owner"):BUFFER-VALUE
+                ttTableStats.table_name = ttTableStats.file_owner + "." + ttTableStats.file_name.
             hQuery:GET-NEXT().
+        END.
+
+        /* In the order of the numbers, because this changes the names */
+        FOR EACH ttTableStats USE-INDEX idx1:
+            IF ttTableStats.file_owner EQ "PUB"
+                OR NOT CAN-FIND(FIRST bOther WHERE bOther.file_name EQ ttTableStats.file_name
+                                               AND bOther.table_num NE ttTableStats.table_num) THEN
+                ttTableStats.table_name = ttTableStats.file_name.
         END.
 
         FINALLY:

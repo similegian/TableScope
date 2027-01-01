@@ -10,6 +10,7 @@
   Options:
       -Dallowed.origins=http://localhost:4200    Addresses, separated by commas, from which other copies of the app may use the API
       -Dapp.dir=path                             The built Angular app, if it is not in the default folder
+      -Dtest.db.port=23853                       A free port on this computer, which the tests need for a moment
 -->
 <project name="TableScope" default="war" xmlns:if="ant:if" xmlns:unless="ant:unless">
 
@@ -19,6 +20,7 @@
   <property name="war.dir" location="${build.dir}/war"/>
   <property name="security.file" location="${war.dir}/WEB-INF/oeablSecurity.properties"/>
   <property name="app.dir" location="../../frontend/angular/dist/tablescope/browser"/>
+  <property name="test.db.port" value="23853"/>
   <!-- An address that cannot exist. PASOE takes a blank value as "every website" -->
   <property name="allowed.origins" value="https://no-other-website.invalid"/>
 
@@ -120,7 +122,14 @@
   <target name="run-tests">
     <taskdef resource="PCT.properties" classpath="${dlc}/pct/PCT.jar"/>
     <!-- One of the tests checks that a restart counts as a new start, also after a reset of the statistics -->
-    <start-test-database/>
+    <start-test-database network="-H localhost -S ${test.db.port}"/>
+    <!-- Only SQL can make tables with the same name. The user who made the database owns it, and needs no password -->
+    <sql driver="com.ddtek.jdbc.openedge.OpenEdgeDriver" classpath="${dlc}/java/openedge.jar"
+         url="jdbc:datadirect:openedge://localhost:${test.db.port};databaseName=testdb" userid="${user.name}" password="any">
+      CREATE TABLE sales.customer (name VARCHAR(20));
+      CREATE TABLE sales.invoice (name VARCHAR(20));
+      CREATE TABLE archive.invoice (name VARCHAR(20));
+    </sql>
     <test-database-command program="_proutil" arguments="-C zerostats"/>
     <stop-test-database/>
     <sleep seconds="2"/>
@@ -151,8 +160,9 @@
 
   <!-- Counts only the first two tables of the schema, and only the first one for each session -->
   <macrodef name="start-test-database">
+    <attribute name="network" default=""/>
     <sequential>
-      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2 -usertablerangesize 1"/>
+      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2 -usertablerangesize 1 @{network}"/>
     </sequential>
   </macrodef>
 
