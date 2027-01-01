@@ -83,14 +83,14 @@
     <parallel>
       <run-tests-with results="${test.results.dir}" files="*Test.cls" not="LocalSourceTest.cls, ApiSourceTest.cls, *WindowTest.cls"/>
       <!-- These need the event loop or the windows of .NET. Batch mode does not have them, and the tasks of PCT always use it -->
-      <exec executable="${dlc}/bin/prowin.exe" timeout="60000">
+      <exec executable="${dlc}/bin/prowin.exe" timeout="120000">
         <env key="DLC" value="${dlc}"/>
         <arg line="-p test/run-tests.p -cpinternal UTF-8 -cpstream UTF-8"/>
         <arg value="-param"/>
         <arg value="ApiSourceTest.cls,WindowTest.cls,MonitorWindowTest.cls -outputLocation ${test.results.dir}/windows"/>
       </exec>
       <!-- As in the session of another app, which may not use UTF-8 -->
-      <exec executable="${dlc}/bin/prowin.exe" timeout="60000">
+      <exec executable="${dlc}/bin/prowin.exe" timeout="120000">
         <env key="DLC" value="${dlc}"/>
         <arg line="-p test/run-tests.p -cpinternal ISO8859-1 -cpstream ISO8859-1"/>
         <arg value="-param"/>

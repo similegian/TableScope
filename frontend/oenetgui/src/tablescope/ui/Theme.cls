@@ -162,7 +162,7 @@ header,header-brand,header-text"
 
     END METHOD.
 
-    /* pcStyle is primary, secondary or tab */
+    /* pcStyle is primary, secondary, tab or input */
     METHOD PUBLIC Button CreateButton ( INPUT pcText AS CHARACTER, INPUT pcName AS CHARACTER, INPUT pcStyle AS CHARACTER ):
 
         DEFINE VARIABLE oButton AS Button NO-UNDO.
@@ -185,12 +185,19 @@ header,header-brand,header-text"
 
     END METHOD.
 
-    /* .NET writes the text of a disabled button in a colour that nobody can read on a dark one */
+    /* .NET writes the text of a disabled button in a colour that nobody can read on a dark one.
+       DrawString is what it uses for the others. With TextRenderer, the text would move when a button is disabled */
     METHOD PRIVATE VOID OnButtonPaint ( INPUT poSender AS System.Object, INPUT poArgs AS PaintEventArgs ):
 
-        DEFINE VARIABLE oButton AS Button     NO-UNDO.
-        DEFINE VARIABLE oInside AS Rectangle  NO-UNDO.
-        DEFINE VARIABLE oBrush  AS SolidBrush NO-UNDO.
+        DEFINE VARIABLE oButton AS Button       NO-UNDO.
+        DEFINE VARIABLE oInside AS Rectangle    NO-UNDO.
+        DEFINE VARIABLE oBrush  AS SolidBrush   NO-UNDO.
+        DEFINE VARIABLE oFormat AS StringFormat NO-UNDO.
+        DEFINE VARIABLE oPlace  AS RectangleF   NO-UNDO.
+        DEFINE VARIABLE iWidth  AS INTEGER      NO-UNDO.
+        DEFINE VARIABLE oText   AS System.Object NO-UNDO.
+        DEFINE VARIABLE oSize   AS SizeF        NO-UNDO.
+        DEFINE VARIABLE oArguments AS System.Array NO-UNDO.
 
         oButton = CAST(poSender, Button).
         IF oButton:Enabled THEN RETURN.
@@ -199,9 +206,37 @@ header,header-brand,header-text"
             oBrush  = NEW SolidBrush(oButton:BackColor).
         poArgs:Graphics:FillRectangle(oBrush, oInside).
         oBrush:Dispose().
-        TextRenderer:DrawText(poArgs:Graphics, oButton:Text, oButton:Font, oInside, GetColor("disabled"),
-            CAST(Progress.Util.EnumHelper:Or(TextFormatFlags:HorizontalCenter, TextFormatFlags:VerticalCenter), TextFormatFlags)).
+        ASSIGN
+            oBrush                = NEW SolidBrush(GetColor("disabled"))
+            oFormat               = NEW StringFormat()
+            oFormat:LineAlignment = StringAlignment:Center
+            oFormat:HotkeyPrefix  = System.Drawing.Text.HotkeyPrefix:Hide.
+        /* .NET centres the width in whole pixels, so the format cannot do it */
+        ASSIGN
+            oArguments = System.Array:CreateInstance(System.Type:GetType("System.Object"), 2)
+            oText      = oButton:GetType():GetProperty("Text"):GetValue(oButton).
+        oArguments:SetValue(oText, 0).
+        oArguments:SetValue(oButton:Font, 1).
+        oSize  = CAST(CallGraphics(poArgs:Graphics, "MeasureString", oArguments), SizeF).
+        iWidth = System.Convert:ToInt32(System.Math:Ceiling(System.Convert:ToDouble(oSize:Width))).
+        oPlace = NEW RectangleF(System.Convert:ToSingle(TRUNCATE((oButton:Width - iWidth + 3) / 2, 0)), System.Convert:ToSingle(oInside:Y),
+                     System.Convert:ToSingle(iWidth + 1), System.Convert:ToSingle(oInside:Height)).
+        oArguments = System.Array:CreateInstance(System.Type:GetType("System.Object"), 5).
+        oArguments:SetValue(oText, 0).
+        oArguments:SetValue(oButton:Font, 1).
+        oArguments:SetValue(oBrush, 2).
+        oArguments:SetValue(oPlace, 3).
+        oArguments:SetValue(oFormat, 4).
+        CallGraphics(poArgs:Graphics, "DrawString", oArguments).
+        oFormat:Dispose().
+        oBrush:Dispose().
 
+    END METHOD.
+
+    /* For a text that may be a symbol, which must not become a CHARACTER. See ShowSymbol */
+    METHOD PRIVATE System.Object CallGraphics ( INPUT poGraphics AS Graphics, INPUT pcMethod AS CHARACTER, INPUT poArguments AS System.Array ):
+        RETURN poGraphics:GetType():InvokeMember(pcMethod, System.Reflection.BindingFlags:InvokeMethod, ?, poGraphics,
+            CAST(poArguments, "System.Object[]")).
     END METHOD.
 
     /* A tick box for a dark table. Those of .NET are white, or take the colour of the row */
