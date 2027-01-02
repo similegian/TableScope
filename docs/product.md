@@ -79,7 +79,8 @@ OpenEdge does not count that. So the app never calls it "index usage".
 - A table with index reads but no table activity counts as active, only while the toggle is on.
 - Indexes that are not counted say "not counted". The section says how many there are, even if they are hidden.
 - Several sections can be open. They stay open until another database is chosen or the app closes. There is no "expand all".
-- Reset reads the index counters once even if the toggle is off.
+- With the toggle off, Reset still reads the indexes once, and starts tables and indexes from that same reading, so that their
+  numbers fit. If that read fails, the tables start from the last data as usual, and the indexes show "…" until the next Reset.
 - Without earlier numbers to compare with, for example with Since Last Refresh just after switching the toggle on, it shows "…".
 - The names and fields of the indexes are loaded when the toggle is switched on.
 - There is no index search, and no pins, thresholds or CSV export for indexes. The CSV export does not change.
