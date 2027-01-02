@@ -28,7 +28,7 @@ testing, and can show just the table:
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-gui-dark.png">
-    <img src="assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top, and two values are marked as warning and critical.">
+    <img src="assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top and open, with the reads of three of its indexes below it, one marked (pu) for primary and unique. Two values are marked as warning and critical.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-gui-table-only-dark.png">
