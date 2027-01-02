@@ -126,15 +126,29 @@ CLASS IndexActivityTest:
         oApp:Monitor:ResetBaseline().
         Assert:Equals(1, oApp:Server:CountAsked("baseline")).
         Assert:IsTrue(oApp:Server:GetLastRequest("baseline"):Indexes).
-        oApp:Server:Answer("baseline", TestApp:BuildStats("a:10:0:0:0/name=4/pk=6", "")).
-        /* The tables keep what they had at the reset */
+        /* The database went on since the last data. Tables and indexes both count from this reading */
+        oApp:Server:Answer("baseline", TestApp:BuildStats("a:11:0:0:0/name=4/pk=6", "")).
         Assert:Equals("a 0/0/0/0/0", oApp:GetShown()).
 
         oApp:Monitor:ChooseIndexActivity(TRUE).
         oApp:AnswerSessions().
         oApp:AnswerIndexes().
-        oApp:AnswerStats("a:12:0:0:0/name=4/pk=8").
+        oApp:AnswerStats("a:13:0:0:0/name=4/pk=8").
+        Assert:Equals("a 2/0/0/0/2", oApp:GetShown()).
         Assert:Equals("pk (pu) 2 [id], name 0 [name, town]", oApp:GetSection("a")).
+    END METHOD.
+
+    /* As when the selected session has just ended. Nothing would be left to compare with */
+    @Test.
+    METHOD PUBLIC VOID KeepsTheResetIfTheReadingHasNoTables():
+        oApp = NEW TestApp().
+        oApp:OpenIndexedMonitor().
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:10:0:0:0").
+        oApp:Monitor:ResetBaseline().
+        oApp:Server:Answer("baseline", TestApp:BuildStats("", "")).
+        oApp:Load("a:12:0:0:0").
+        Assert:Equals("a 2/0/0/0/2", oApp:GetShown()).
     END METHOD.
 
     @Test.
@@ -150,6 +164,8 @@ CLASS IndexActivityTest:
         oApp:AnswerIndexes().
         oApp:AnswerStats("a:12:0:0:0/name=4/pk=8").
         Assert:Equals("name ? [name, town], pk (pu) ? [id]", oApp:GetSection("a")).
+        /* The tables count from the last data before the reset */
+        Assert:Equals("a 2/0/0/0/2", oApp:GetShown()).
         /* Until the next one */
         oApp:Monitor:ResetBaseline().
         Assert:Equals("name 0 [name, town], pk (pu) 0 [id]", oApp:GetSection("a")).

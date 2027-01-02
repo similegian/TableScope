@@ -4,7 +4,7 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 
 CLASS tablescope.Request:
 
-    /* health, databases, sessions, indexes, stats, or baseline: stats that only a reset of the index activity uses */
+    /* health, databases, sessions, indexes, stats, or baseline: stats that only a reset uses */
     DEFINE PUBLIC PROPERTY Kind       AS CHARACTER NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY DatabaseId AS CHARACTER NO-UNDO GET. PRIVATE SET.
     /* ? for all sessions */

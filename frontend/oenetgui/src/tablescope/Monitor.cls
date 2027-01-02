@@ -147,7 +147,8 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     METHOD PUBLIC VOID ResetBaseline():
         oActivity:ResetBaseline().
         iBaselineAttempt = iBaselineAttempt + 1.
-        /* Also while the indexes are not shown, so that they count from now if they are switched on later */
+        /* Also while the indexes are not shown, so that they count from now if they are switched on later. Until the reading is
+           there, and if it fails, the tables count from the last data */
         IF oActivity:NeedsIndexBaseline AND THIS-OBJECT:IndexSupported THEN
             Send(NEW Request("baseline", oSelection:DatabaseId, oSelection:SessionId, iBaselineAttempt, TRUE)).
         UpdateView().
@@ -365,7 +366,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         END CATCH.
     END METHOD.
 
-    /* Without it, the indexes show nothing since the reset, until the next one */
+    /* Without it, the tables count from the last data, and the indexes show nothing since the reset, until the next one */
     METHOD PRIVATE VOID HandleBaseline ( INPUT poReply AS Reply ):
 
         DEFINE VARIABLE cStart AS CHARACTER NO-UNDO.
@@ -373,7 +374,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         IF NOT poReply:Succeeded THEN RETURN.
         cStart = JsonReader:GetText(poReply:Body, "session_started_at").
         IF poReply:Asked:SessionId NE ? AND cStart NE ? AND oSelection:SessionStart NE ? AND cStart NE oSelection:SessionStart THEN RETURN.
-        oActivity:SetIndexBaseline(poReply:Body).
+        oActivity:SetBaseline(poReply:Body).
         UpdateView().
 
         CATCH oError AS Progress.Lang.Error:

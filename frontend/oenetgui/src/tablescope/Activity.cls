@@ -117,13 +117,16 @@ CLASS tablescope.Activity:
             THIS-OBJECT:RestartedAt = "".
     END METHOD.
 
-    /* The counters of the indexes for a reset that did not have them. Ignores those from after a restart, which count from zero */
-    METHOD PUBLIC VOID SetIndexBaseline ( INPUT poResponse AS JsonObject ):
+    /* A reading for a reset that did not have the counters of the indexes. Tables and indexes both count from it, so that their
+       numbers fit. Ignores one from after a restart, which counts from zero, and one without tables, as for an ended session */
+    METHOD PUBLIC VOID SetBaseline ( INPUT poResponse AS JsonObject ):
         DEFINE VARIABLE cSince AS CHARACTER NO-UNDO.
         IF NOT THIS-OBJECT:NeedsIndexBaseline THEN RETURN.
         cSince = JsonReader:GetText(poResponse, "counting_since").
         IF cSince NE ? AND cCountingSince NE ? AND cSince NE cCountingSince THEN RETURN.
         ParseTables(JsonReader:GetArray(poResponse, "tables"), TRUE).
+        IF NOT CAN-FIND(FIRST ttNew) AND CAN-FIND(FIRST ttCurrent) THEN RETURN.
+        TEMP-TABLE ttReset:COPY-TEMP-TABLE(TEMP-TABLE ttNew:HANDLE).
         TEMP-TABLE ttIndexReset:COPY-TEMP-TABLE(TEMP-TABLE ttIndexNew:HANDLE).
         lResetIndexes = TRUE.
     END METHOD.
