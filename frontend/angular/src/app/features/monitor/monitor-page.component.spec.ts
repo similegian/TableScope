@@ -67,6 +67,13 @@ class FakeServer {
   }
 }
 
+// Lets the reading of a Reset arrive
+function readingArrives(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
+}
+
 describe('MonitorPageComponent', () => {
   let server: FakeServer;
   let fixture: ComponentFixture<MonitorPageComponent>;
@@ -171,6 +178,10 @@ describe('MonitorPageComponent', () => {
 
   function customerReads(byNumber: number, byName: number): void {
     server.indexStats = { customer: [{ index_name: 'CustNum', reads: byNumber }, { index_name: 'Name', reads: byName }] };
+  }
+
+  function customerTotalReads(): string {
+    return find('tr:first-child .metric-cell--reads .metric-value').textContent;
   }
 
   function tableNames(): string[] {
@@ -278,21 +289,36 @@ describe('MonitorPageComponent', () => {
       expect(indexRows().map((row) => row[1])).toEqual(['1', '—']);
     });
 
-    it('reads the index counters on Reset, also while it is off', async () => {
+    it('starts tables and indexes from one reading on Reset while it is off', async () => {
       await open();
+      // Activity after the last refresh, before the Reset
+      server.tables = [table('customer', 130), table('idle', 0)];
+      customerReads(5, 41);
       await click(button('Reset'));
-      await vi.waitFor(() => {
-        expect(server.indexesAsked).toEqual([false, true]);
-      });
-      await shown('refresh 1');
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await readingArrives();
+      expect(server.indexesAsked).toEqual([false, true]);
 
-      customerReads(10, 42);
+      server.tables = [table('customer', 137), table('idle', 0)];
+      customerReads(12, 43);
       await switchOn();
       await expand('customer');
-      expect(indexRows().map((row) => [row[0]?.slice(0, 4), row[1]])).toEqual([['Cust', '7'], ['Name', '2']]);
+      expect(customerTotalReads()).toBe('7');
+      expect(indexRows().map((row) => row[1])).toEqual(['7', '2']);
+    });
+
+    it('starts the tables from the last data if the reading of a Reset fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await open();
+      server.tables = [table('customer', 130), table('idle', 0)];
+      server.statsAreDown = true;
+      await click(button('Reset'));
+      await readingArrives();
+
+      server.statsAreDown = false;
+      await switchOn();
+      await expand('customer');
+      expect(customerTotalReads()).toBe('30');
+      expect(indexRows().map((row) => row[1])).toEqual(['…', '…']);
     });
 
     it('leaves out indexes without reads with Hide Inactive, and says how many are not counted', async () => {
