@@ -98,7 +98,7 @@ body {
   gap: 0.25rem;
 }
 
-/* On a wide screen the toolbar is one row. The search gives up its room first, then the names of the sessions are cut off */
+/* On a wide screen the toolbar is one row. The search and the session list share the loss of room, and long names are cut off */
 @media (width > 1100px) {
   .monitor-page__controls {
     flex-wrap: nowrap;
@@ -110,7 +110,7 @@ body {
   }
 
   .monitor-page__controls-left .monitor-page__field--search {
-    flex: 0 40 auto;
+    flex: 0 10 auto;
     min-width: 6rem;
   }
 
