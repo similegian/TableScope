@@ -613,7 +613,16 @@ test('index activity shows which indexes were read, and is remembered', async ({
   await connectAndReachMonitor(page);
   await expect(page.getByRole('button', { name: 'Indexes of customer' })).toHaveCount(0);
 
+  const row = page.locator('table.activity-table tbody tr', { hasText: 'customer' }).first();
+  const height = async (): Promise<number> => {
+    const box = await row.boundingBox();
+    return box?.height ?? 0;
+  };
+  const heightWithoutIndexes = await height();
+
   await page.getByRole('checkbox', { name: 'Index activity' }).check();
+  await expect(page.getByRole('button', { name: 'Indexes of customer' })).toBeVisible();
+  expect(await height()).toBe(heightWithoutIndexes);
   await page.getByRole('button', { name: 'Indexes of customer' }).press('Enter');
   // The toolbar with both toggles wraps, so that the page does not scroll sideways
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth)).toBeLessThanOrEqual(0);

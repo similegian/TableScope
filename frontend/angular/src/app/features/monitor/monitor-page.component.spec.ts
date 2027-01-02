@@ -603,6 +603,17 @@ describe('MonitorPageComponent', () => {
       expect(button('Refresh').disabled).toBe(false);
     });
 
+    it('keeps the time of the last update on screen during a refresh', async () => {
+      await open();
+      server.sessionsDelay = 50;
+      await click(button('Refresh'));
+
+      expect(button('Refresh').disabled).toBe(true);
+      expect(find('.monitor-page__refresh-status').textContent).toContain('Last updated');
+      expect(find('.monitor-page__refresh-status').textContent).not.toContain('Loading');
+      await shown('refresh 2');
+    });
+
     it('checks a chosen session before it loads its activity, replacing the refresh in progress', async () => {
       await open();
       server.sessionsDelay = 50;

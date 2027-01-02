@@ -73,10 +73,11 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
       <div class="monitor-page__timestamp-bar">
         <!-- Screen readers announce a refresh the user asked for, not every automatic one -->
         <div class="monitor-page__refresh-status" [attr.aria-live]="preferencesStore.autoRefreshIntervalSeconds() === 0 ? 'polite' : 'off'">
-          @if (loading()) {
-            <p class="timestamp-text">Loading table activity…</p>
-          } @else if (statsService.lastSuccessfulRefreshAt(); as lastSuccessfulRefreshAt) {
+          <!-- The last time stays during a refresh, so that the row does not flicker -->
+          @if (statsService.lastSuccessfulRefreshAt(); as lastSuccessfulRefreshAt) {
             <p class="timestamp-text">Last updated <strong>{{ lastSuccessfulRefreshAt | formatTimestamp }}</strong></p>
+          } @else if (loading()) {
+            <p class="timestamp-text">Loading table activity…</p>
           }
         </div>
 
