@@ -242,3 +242,8 @@
   border-bottom: 0;
 }
 
+
+/* Takes no room while empty, but stays known to screen readers */
+.monitor-page__reset-status:empty {
+  position: absolute;
+}

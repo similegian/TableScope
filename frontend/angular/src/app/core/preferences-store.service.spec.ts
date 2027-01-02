@@ -6,6 +6,7 @@ const DEFAULTS = {
   themeMode: 'light',
   comparisonWindow: 'since_reset',
   hideInactive: false,
+  indexActivity: false,
   pageSize: 50,
   autoRefreshIntervalSeconds: 0
 };
@@ -13,6 +14,7 @@ const CHANGED = {
   themeMode: 'dark',
   comparisonWindow: 'since_database_start',
   hideInactive: true,
+  indexActivity: true,
   pageSize: 25,
   autoRefreshIntervalSeconds: 10
 };
@@ -22,6 +24,7 @@ function values(store: PreferencesStoreService): unknown {
     themeMode: store.themeMode(),
     comparisonWindow: store.comparisonWindow(),
     hideInactive: store.hideInactive(),
+    indexActivity: store.indexActivity(),
     pageSize: store.pageSize(),
     autoRefreshIntervalSeconds: store.autoRefreshIntervalSeconds()
   };
@@ -61,6 +64,7 @@ describe('PreferencesStoreService', () => {
     store.toggleTheme();
     store.setComparisonWindow('since_database_start');
     store.setHideInactive(true);
+    store.setIndexActivity(true);
     store.setPageSize(25);
     store.setAutoRefreshIntervalSeconds(10);
 

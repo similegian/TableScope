@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DatabaseStoreService } from '../../core/database-store.service';
 import { FooterService, type FooterState } from '../../core/footer.service';
+import { IndexActivityService } from '../../core/index-activity.service';
 import { PinStoreService } from '../../core/pin-store.service';
 import { PollingService } from '../../core/polling.service';
 import { PreferencesStoreService, type AutoRefreshIntervalSeconds } from '../../core/preferences-store.service';
@@ -48,6 +49,8 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         [sessions]="sessionStore.sessions()"
         [comparisonWindow]="statsService.comparisonWindow()"
         [hideInactive]="preferencesStore.hideInactive()"
+        [indexActivitySupported]="indexActivity.supported()"
+        [indexActivity]="preferencesStore.indexActivity()"
         [autoRefreshIntervalSeconds]="preferencesStore.autoRefreshIntervalSeconds()"
         [thresholdPanelOpen]="thresholdPanelOpen()"
         [loading]="loading()"
@@ -55,6 +58,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         (sessionSelect)="handleSessionSelect($event)"
         (comparisonWindowChange)="handleComparisonWindowChange($event)"
         (hideInactiveChange)="handleHideInactiveChange($event)"
+        (indexActivityChange)="handleIndexActivityChange($event)"
         (autoRefreshIntervalChange)="handleAutoRefreshIntervalChange($event)"
         (thresholdToggle)="toggleThresholdPanel()"
         (refreshData)="refresh()"
@@ -69,10 +73,11 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
       <div class="monitor-page__timestamp-bar">
         <!-- Screen readers announce a refresh the user asked for, not every automatic one -->
         <div class="monitor-page__refresh-status" [attr.aria-live]="preferencesStore.autoRefreshIntervalSeconds() === 0 ? 'polite' : 'off'">
-          @if (loading()) {
-            <p class="timestamp-text">Loading table activity…</p>
-          } @else if (statsService.lastSuccessfulRefreshAt(); as lastSuccessfulRefreshAt) {
+          <!-- The last time stays during a refresh, so that the row does not flicker -->
+          @if (statsService.lastSuccessfulRefreshAt(); as lastSuccessfulRefreshAt) {
             <p class="timestamp-text">Last updated <strong>{{ lastSuccessfulRefreshAt | formatTimestamp }}</strong></p>
+          } @else if (loading()) {
+            <p class="timestamp-text">Loading table activity…</p>
           }
         </div>
 
@@ -85,6 +90,32 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
           <p>{{ errorMessage }}</p>
         </div>
       }
+
+      @if (indexActivity.enabled() && indexActivity.errorMessage(); as indexError) {
+        <div class="status-panel status-panel--error" role="alert">
+          <p>{{ indexError }}</p>
+        </div>
+      }
+
+      <!-- Always there, so that screen readers announce what appears in it -->
+      <div class="monitor-page__reset-status" role="status">
+        @if (statsService.resetReading(); as reset) {
+          <p class="monitor-page__notice">
+            @switch (reset.state) {
+              @case ('reading') {
+                Resetting… Wait until this is done before you start what you want to measure.
+              }
+              @case ('done') {
+                Reset done.
+              }
+              @case ('failed') {
+                The Reset could not read new counters. Tables count from the data of {{ reset.from | formatTimestamp }}, and indexes
+                show … until the next Reset.
+              }
+            }
+          </p>
+        }
+      </div>
 
       @if (statsService.countingRestartedAt(); as countingRestartedAt) {
         <p class="monitor-page__notice" role="status">
@@ -112,6 +143,12 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
           [sortMetric]="sortMetricState()"
           [sortDirection]="sortDirectionState()"
           [getCellMatch]="readCellMatch"
+          [indexActivity]="indexActivity.enabled()"
+          [indexes]="indexActivity.indexes()"
+          [indexesFailed]="indexActivity.errorMessage() !== null"
+          [expandedTables]="indexActivity.expandedTables()"
+          [hideInactive]="preferencesStore.hideInactive()"
+          (expandToggle)="indexActivity.toggleTable($event)"
           (sortMetricSelect)="setSort($event)"
           (pinToggle)="togglePin($event)"
         />
@@ -130,6 +167,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly preferencesStore = inject(PreferencesStoreService);
   protected readonly statsService = inject(StatsService);
   protected readonly sessionStore = inject(SessionStoreService);
+  protected readonly indexActivity = inject(IndexActivityService);
   private readonly thresholdStore = inject(ThresholdStoreService);
   private readonly footerService = inject(FooterService);
   private readonly searchTermState = signal('');
@@ -147,6 +185,7 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected readonly filteredRows = computed(() => getDisplayRows(this.statsService.rows(), {
     searchTerm: this.searchTermState(),
     hideInactive: this.preferencesStore.hideInactive(),
+    indexActivity: this.indexActivity.enabled(),
     sortMetric: this.sortMetricState(),
     sortDirection: this.sortDirectionState(),
     isPinned: (tableName) => this.pinStore.isPinned(tableName),
@@ -225,6 +264,14 @@ export class MonitorPageComponent implements OnInit, OnDestroy {
   protected handleHideInactiveChange(hideInactive: boolean): void {
     this.preferencesStore.setHideInactive(hideInactive);
     this.footerService.goToPage(0);
+  }
+
+  protected handleIndexActivityChange(indexActivity: boolean): void {
+    this.preferencesStore.setIndexActivity(indexActivity);
+    if (indexActivity) {
+      this.indexActivity.forgetIndexes();
+      void this.refresh();
+    }
   }
 
   protected handleAutoRefreshIntervalChange(intervalSeconds: AutoRefreshIntervalSeconds): void {

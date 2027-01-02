@@ -1,4 +1,4 @@
-/* The activity of the tables of the chosen database */
+/* The activity of the tables of the chosen database, and of their indexes if the user opens them */
 
 USING Progress.Json.ObjectModel.JsonArray.
 USING System.Reflection.BindingFlags.
@@ -12,6 +12,23 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
 
     {tablescope/ttRow.i &access="PRIVATE" &name="ttRow"}
+    {tablescope/ttIndex.i &access="PRIVATE" &name="ttIndex"}
+
+    /* The rows of the grid: tables, and below an open one its indexes and what there is to say about them */
+    DEFINE PRIVATE TEMP-TABLE ttLine NO-UNDO
+        FIELD line_number AS INTEGER
+        /* table, index or note */
+        FIELD kind        AS CHARACTER
+        FIELD table_name  AS CHARACTER CASE-SENSITIVE
+        /* Of an index with its marks, or the note */
+        FIELD line_text   AS CHARACTER
+        /* The mark of an index spelt out, or blank */
+        FIELD meaning     AS CHARACTER
+        FIELD reads_text  AS CHARACTER
+        FIELD field_names AS CHARACTER
+        /* The reads are a dash, or not there */
+        FIELD quiet       AS LOGICAL
+        INDEX idx0 IS PRIMARY UNIQUE line_number.
 
     /* Of the grid. The first ones are 0 and 1 */
     DEFINE PRIVATE STATIC PROPERTY ColumnNames AS CHARACTER NO-UNDO
@@ -23,6 +40,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oStale         AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oProblem       AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oRestarted     AS MessageBar       NO-UNDO.
+    DEFINE PRIVATE VARIABLE oReset         AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oNotCounted    AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oSearch        AS TextBox          NO-UNDO.
     DEFINE PRIVATE VARIABLE oClearSearch   AS Button           NO-UNDO.
@@ -34,7 +52,10 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oTotals        AS TableLayoutPanel NO-UNDO.
     DEFINE PRIVATE VARIABLE oTotalLabels   AS Label            NO-UNDO EXTENT 4.
     DEFINE PRIVATE VARIABLE oGrid          AS DataGridView     NO-UNDO.
-    DEFINE PRIVATE VARIABLE lPaintsBoxes   AS LOGICAL          NO-UNDO.
+    /* Whether the grid calls back for cells and rows. Only the dark theme and the indexes need it */
+    DEFINE PRIVATE VARIABLE lPaintsCells   AS LOGICAL          NO-UNDO.
+    DEFINE PRIVATE VARIABLE lPaintsRows    AS LOGICAL          NO-UNDO.
+    DEFINE PRIVATE VARIABLE oIndexActivity AS CheckBox         NO-UNDO.
     DEFINE PRIVATE VARIABLE oEmpty         AS Label            NO-UNDO.
     DEFINE PRIVATE VARIABLE oFooter        AS TableLayoutPanel NO-UNDO.
     DEFINE PRIVATE VARIABLE oFooterText    AS Label            NO-UNDO.
@@ -82,6 +103,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oStale          = NEW MessageBar(oTheme)
             oProblem        = NEW MessageBar(oTheme)
             oRestarted      = NEW MessageBar(oTheme)
+            oReset          = NEW MessageBar(oTheme)
             oNotCounted     = NEW MessageBar(oTheme)
             oNotCounted:Quiet = TRUE
             oStatus         = oTheme:CreateLabel("", "muted")
@@ -104,6 +126,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         THIS-OBJECT:Controls:Add(oTotals).
         THIS-OBJECT:Controls:Add(oNotCounted).
         THIS-OBJECT:Controls:Add(oRestarted).
+        THIS-OBJECT:Controls:Add(oReset).
         THIS-OBJECT:Controls:Add(oProblem).
         THIS-OBJECT:Controls:Add(oStatus).
         oControls = CreateControls().
@@ -245,15 +268,28 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         DO i = 2 TO 6:
             oGrid:Columns[i]:DefaultCellStyle:ForeColor = oTheme:GetColor(ENTRY(i + 1, ColumnNames)).
         END.
-        /* .NET calls it for every cell, so only the theme that needs it has it */
-        IF oTheme:IsDark NE lPaintsBoxes THEN DO:
-            lPaintsBoxes = oTheme:IsDark.
-            IF lPaintsBoxes THEN oGrid:CellPainting:Subscribe(OnCellPainting).
-            ELSE oGrid:CellPainting:Unsubscribe(OnCellPainting).
-        END.
         iShownVersion = ?.
         UpdateScreen().
 
+    END METHOD.
+
+    /* .NET calls these for every cell and row, so they are only there while something needs them */
+    METHOD PRIVATE VOID SetPainting():
+        DEFINE VARIABLE lCells AS LOGICAL NO-UNDO.
+        DEFINE VARIABLE lRows  AS LOGICAL NO-UNDO.
+        ASSIGN
+            lRows  = oApp:Monitor:IndexActivity
+            lCells = lRows OR oTheme:IsDark.
+        IF lCells NE lPaintsCells THEN DO:
+            lPaintsCells = lCells.
+            IF lCells THEN oGrid:CellPainting:Subscribe(OnCellPainting).
+            ELSE oGrid:CellPainting:Unsubscribe(OnCellPainting).
+        END.
+        IF lRows NE lPaintsRows THEN DO:
+            lPaintsRows = lRows.
+            IF lRows THEN oGrid:RowPostPaint:Subscribe(OnRowPainted).
+            ELSE oGrid:RowPostPaint:Unsubscribe(OnRowPainted).
+        END.
     END METHOD.
 
     METHOD PRIVATE VOID UpdateScreen():
@@ -283,10 +319,12 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
 
         oStale:ShowMessage(IF oMonitor:Stale AND oMonitor:HasData
             THEN "Data is stale. Last successful refresh: " + cUpdated ELSE "", "warning", "", "").
-        oProblem:ShowMessage(oMonitor:ErrorMessage, "danger", "", "").
+        oProblem:ShowMessage(IF oMonitor:ErrorMessage EQ "" AND oMonitor:IndexActivity THEN oMonitor:IndexError
+            ELSE oMonitor:ErrorMessage, "danger", "", "").
         oRestarted:ShowMessage(IF oMonitor:RestartedAt NE ""
             THEN SUBSTITUTE("The database started counting again at &1, after a restart or a reset of its statistics. Earlier activity is not included.",
                 cRestarted) ELSE "", "surface", "", "").
+        oReset:ShowMessage(DescribeReset(), "surface", "", "").
         oNotCounted:ShowMessage(IF oView:NotCountedCount GT 0 AND NOT oApp:Preferences:TableOnly
             THEN SUBSTITUTE(IF lNarrow THEN "&1 of &2 tables are not counted (see -tablerangesize)."
                 ELSE "The database does not count the activity of &1 of &2 tables. In OpenEdge, -tablerangesize sets how many it counts.",
@@ -300,7 +338,11 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oHideInactive:Checked = oApp:Preferences:HideInactive
             oExport:Enabled       = oMonitor:HasData
             oSlimExport:Enabled   = oMonitor:HasData
-            oKeepOnTop:Checked    = oApp:Preferences:KeepOnTop.
+            oKeepOnTop:Checked    = oApp:Preferences:KeepOnTop
+            oIndexActivity:Visible = oMonitor:IndexSupported
+            oIndexActivity:Checked = oApp:Preferences:IndexActivity
+            oGrid:Columns[1]:ToolTipText = "Click to sort. F3 sorts by the current column."
+                + (IF oMonitor:IndexActivity THEN " Click a name, or press Enter in its row, for its indexes." ELSE "").
 
         IF lNarrow THEN
             oStatus:Text = (IF oMonitor:HasData THEN cUpdated ELSE IF oMonitor:Loading THEN "Loading..." ELSE "") + "   " + cWindow
@@ -332,6 +374,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oEmpty:Visible  = oEmpty:Text NE ""
             oGrid:Visible   = NOT lNothing AND oEmpty:Text EQ "".
         Theme:KeepOrder(THIS-OBJECT, oOrder).
+        SetPainting().
 
         IF oView:Version NE iShownVersion THEN DO:
             iShownVersion = oView:Version.
@@ -344,6 +387,17 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             lUpdating = FALSE.
         END FINALLY.
 
+    END METHOD.
+
+    METHOD PRIVATE CHARACTER DescribeReset():
+        CASE oApp:Monitor:ResetReading:
+            WHEN "reading" THEN RETURN "Resetting... Wait until this is done before you start what you want to measure.".
+            WHEN "done"    THEN RETURN "Reset done.".
+            WHEN "failed"  THEN RETURN SUBSTITUTE(
+                "The Reset could not read new counters. Tables count from the data of &1, and indexes show ... until the next Reset.",
+                Formatter:FormatTimestamp(oApp:Monitor:ResetFrom)).
+            OTHERWISE RETURN "".
+        END CASE.
     END METHOD.
 
     /* Only while auto-refresh is off. The messages announce themselves */
@@ -417,65 +471,39 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     /* Keeps the rows that are there, so that the grid does not jump back to the top at every refresh */
     METHOD PRIVATE VOID FillGrid():
 
-        DEFINE VARIABLE oRow      AS DataGridViewRow       NO-UNDO.
-        DEFINE VARIABLE oCell     AS DataGridViewCell      NO-UNDO.
-        DEFINE VARIABLE oMuted    AS System.Drawing.Color  NO-UNDO.
-        DEFINE VARIABLE oNoColor  AS System.Drawing.Color  NO-UNDO.
-        DEFINE VARIABLE iRow      AS INTEGER               NO-UNDO.
-        DEFINE VARIABLE iCount    AS INTEGER               NO-UNDO.
-        DEFINE VARIABLE i         AS INTEGER               NO-UNDO.
-        DEFINE VARIABLE cText     AS CHARACTER             NO-UNDO.
-        DEFINE VARIABLE lQuiet    AS LOGICAL               NO-UNDO.
+        DEFINE VARIABLE oRow  AS DataGridViewRow NO-UNDO.
+        DEFINE VARIABLE iRow  AS INTEGER         NO-UNDO.
+        DEFINE VARIABLE iLine AS INTEGER         NO-UNDO.
+        DEFINE VARIABLE i     AS INTEGER         NO-UNDO.
 
         oApp:Monitor:View:GetPage(OUTPUT TABLE ttRow).
-        ASSIGN
-            iCount   = (IF oApp:Monitor:View:RowCount EQ 0 THEN 0 ELSE oApp:Monitor:View:LastRow - oApp:Monitor:View:FirstRow + 1)
-            oMuted   = oTheme:GetColor("muted")
-            oNoColor = System.Drawing.Color:Empty.
+        EMPTY TEMP-TABLE ttLine.
+        FOR EACH ttRow BY ttRow.position:
+            AddLine("table", ttRow.table_name, "").
+            IF oApp:Monitor:IsSectionOpen(ttRow.table_name) THEN AddSection(ttRow.table_name).
+        END.
+        FIND LAST ttLine NO-ERROR.
+        iLine = (IF AVAILABLE ttLine THEN ttLine.line_number ELSE 0).
 
         oGrid:SuspendLayout().
-        IF iCount EQ 0 THEN
+        IF iLine EQ 0 THEN
             oGrid:Rows:Clear().
-        ELSE IF oGrid:RowCount NE iCount THEN
-            oGrid:RowCount = iCount.
+        ELSE IF oGrid:RowCount NE iLine THEN
+            oGrid:RowCount = iLine.
 
-        FOR EACH ttRow BY ttRow.position:
+        FOR EACH ttLine BY ttLine.line_number:
             ASSIGN
-                oRow                  = oGrid:Rows[iRow]
-                iRow                  = iRow + 1
-                oRow:Cells[0]:Value   = BOX(ttRow.pinned)
-                oRow:Cells[1]:Value   = BOX(ttRow.table_name)
-                oRow:Cells[1]:ToolTipText = ttRow.table_name
-                oRow:DefaultCellStyle:BackColor = (
-                    IF ttRow.row_severity EQ "critical" THEN oTheme:GetColor("row-critical")
-                    ELSE IF ttRow.row_severity EQ "warning" THEN oTheme:GetColor("row-warning")
-                    ELSE IF ttRow.pinned THEN oTheme:GetColor("row-pinned")
-                    ELSE oNoColor).
-            DO i = 1 TO 5:
-                oCell = oRow:Cells[i + 1].
-                IF ttRow.counted THEN
-                    /* In a narrow window only a sign, in front so that the digits line up */
-                    cText = (IF lNarrow THEN oTheme:GetSign(ttRow.cell_severity[i]) ELSE "")
-                        + (IF lNarrow AND ttRow.metric_value[i] GE 100000 THEN Formatter:FormatSummary(ttRow.metric_value[i])
-                             ELSE Formatter:FormatCell(ttRow.metric_value[i]))
-                        /* Not only the colour shows it */
-                        + (IF ttRow.cell_severity[i] EQ "" OR lNarrow THEN ""
-                           ELSE IF ttRow.cell_severity[i] EQ "critical" THEN "  CRIT"
-                           ELSE "  WARN").
-                ELSE
-                    cText = (IF i NE 5 THEN "" ELSE IF lNarrow THEN "n/a" ELSE "not counted").
-                ASSIGN
-                    /* What a narrow window leaves out */
-                    oCell:ToolTipText     = (IF NOT lNarrow THEN ""
-                                             ELSE IF NOT ttRow.counted THEN "not counted"
-                                             ELSE Formatter:FormatCell(ttRow.metric_value[i]) + " " + ttRow.cell_severity[i])
-                    oCell:Value           = BOX(cText)
-                    oCell:Style:BackColor = (IF ttRow.cell_severity[i] EQ "" THEN oNoColor ELSE oTheme:GetColor("cell-" + ttRow.cell_severity[i]))
-                    oCell:Style:ForeColor = (IF ttRow.cell_severity[i] NE "" THEN oTheme:GetColor("cell-" + ttRow.cell_severity[i] + "-text")
-                                             ELSE IF ttRow.metric_value[i] EQ 0 THEN oMuted
-                                             ELSE oNoColor).
+                oRow     = oGrid:Rows[iRow]
+                iRow     = iRow + 1
+                oRow:Tag = BOX(ttLine.kind).
+            IF ttLine.kind EQ "table" THEN DO:
+                FIND ttRow WHERE ttRow.table_name EQ ttLine.table_name.
+                FillTableRow(oRow).
             END.
+            ELSE
+                FillIndexRow(oRow).
         END.
+        IF oApp:Monitor:IndexActivity THEN oGrid:Invalidate().
 
         /* Not at every refresh, because users can change the widths */
         IF cSortShown NE oApp:Monitor:View:SortColumn THEN DO:
@@ -497,6 +525,154 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oGrid:ResumeLayout().
         END FINALLY.
 
+    END METHOD.
+
+    METHOD PRIVATE VOID AddLine ( INPUT pcKind AS CHARACTER, INPUT pcTable AS CHARACTER, INPUT pcLabel AS CHARACTER ):
+        DEFINE VARIABLE iLine AS INTEGER NO-UNDO.
+        FIND LAST ttLine NO-ERROR.
+        iLine = (IF AVAILABLE ttLine THEN ttLine.line_number ELSE 0).
+        CREATE ttLine.
+        ASSIGN
+            ttLine.line_number = iLine + 1
+            ttLine.kind        = pcKind
+            ttLine.table_name  = pcTable
+            ttLine.line_text       = pcLabel.
+    END METHOD.
+
+    METHOD PRIVATE VOID AddSection ( INPUT pcTable AS CHARACTER ):
+
+        DEFINE VARIABLE cNote       AS CHARACTER NO-UNDO.
+        DEFINE VARIABLE iNotCounted AS INTEGER   NO-UNDO.
+
+        oApp:Monitor:GetSection(pcTable, OUTPUT TABLE ttIndex, OUTPUT cNote, OUTPUT iNotCounted).
+        FOR EACH ttIndex BY ttIndex.position:
+            AddLine("index", pcTable, ttIndex.index_name + (IF ttIndex.is_primary AND ttIndex.is_unique THEN " (pu)"
+                ELSE IF ttIndex.is_primary THEN " (p)" ELSE IF ttIndex.is_unique THEN " (u)" ELSE "")).
+            ASSIGN
+                ttLine.meaning     = (IF ttIndex.is_primary AND ttIndex.is_unique THEN "primary, unique"
+                                      ELSE IF ttIndex.is_primary THEN "primary" ELSE IF ttIndex.is_unique THEN "unique" ELSE "")
+                ttLine.field_names = ttIndex.field_names
+                ttLine.quiet       = NOT ttIndex.counted OR ttIndex.reads EQ ? OR ttIndex.reads EQ 0
+                ttLine.reads_text  = (IF NOT ttIndex.counted THEN (IF lNarrow THEN "n/a" ELSE "not counted")
+                                      ELSE IF ttIndex.reads EQ ? THEN "..."
+                                      ELSE IF lNarrow AND ttIndex.reads GE 100000 THEN Formatter:FormatSummary(ttIndex.reads)
+                                      ELSE Formatter:FormatCell(ttIndex.reads)).
+        END.
+
+        CASE cNote:
+            WHEN "loading" THEN AddLine("note", pcTable, "Loading indexes...").
+            WHEN "failed"  THEN AddLine("note", pcTable, "The indexes could not be loaded.").
+            WHEN "unknown" THEN AddLine("note", pcTable, "The indexes of this table are not known.").
+            WHEN "none"    THEN AddLine("note", pcTable, "No indexes").
+            WHEN "idle"    THEN AddLine("note", pcTable, "No index reads").
+        END CASE.
+        /* Also those that are hidden */
+        IF iNotCounted GT 0 THEN
+            AddLine("note", pcTable, SUBSTITUTE("&1 not counted (see &2)",
+                (IF iNotCounted EQ 1 THEN "1 index is" ELSE STRING(iNotCounted) + " indexes are"),
+                (IF oApp:Selection:SessionId EQ ? THEN "-indexrangesize" ELSE "-userindexrangesize"))).
+
+    END METHOD.
+
+    /* From ttRow */
+    METHOD PRIVATE VOID FillTableRow ( INPUT poRow AS DataGridViewRow ):
+
+        DEFINE VARIABLE oCell    AS DataGridViewCell     NO-UNDO.
+        DEFINE VARIABLE oMuted   AS System.Drawing.Color NO-UNDO.
+        DEFINE VARIABLE oNoColor AS System.Drawing.Color NO-UNDO.
+        DEFINE VARIABLE cText    AS CHARACTER            NO-UNDO.
+        DEFINE VARIABLE i        AS INTEGER              NO-UNDO.
+
+        ASSIGN
+            oMuted                        = oTheme:GetColor("muted")
+            oNoColor                      = System.Drawing.Color:Empty
+            poRow:Cells[0]:Value          = BOX(ttRow.pinned)
+            poRow:Cells[1]:Value          = BOX(ttRow.table_name)
+            poRow:Cells[1]:ToolTipText    = ttRow.table_name
+            /* Room for the chevron */
+            poRow:Cells[1]:Style:Padding  = NEW Padding((IF oApp:Monitor:IndexActivity THEN 14 ELSE 0), 0, 0, 0)
+            poRow:Cells[1]:Style:ForeColor = oNoColor
+            poRow:DefaultCellStyle:BackColor = (
+                IF ttRow.row_severity EQ "critical" THEN oTheme:GetColor("row-critical")
+                ELSE IF ttRow.row_severity EQ "warning" THEN oTheme:GetColor("row-warning")
+                ELSE IF ttRow.pinned THEN oTheme:GetColor("row-pinned")
+                ELSE oNoColor).
+        DO i = 1 TO 5:
+            oCell = poRow:Cells[i + 1].
+            IF ttRow.counted THEN
+                /* In a narrow window only a sign, in front so that the digits line up */
+                cText = (IF lNarrow THEN oTheme:GetSign(ttRow.cell_severity[i]) ELSE "")
+                    + (IF lNarrow AND ttRow.metric_value[i] GE 100000 THEN Formatter:FormatSummary(ttRow.metric_value[i])
+                         ELSE Formatter:FormatCell(ttRow.metric_value[i]))
+                    /* Not only the colour shows it */
+                    + (IF ttRow.cell_severity[i] EQ "" OR lNarrow THEN ""
+                       ELSE IF ttRow.cell_severity[i] EQ "critical" THEN "  CRIT"
+                       ELSE "  WARN").
+            ELSE
+                cText = (IF i NE 5 THEN "" ELSE IF lNarrow THEN "n/a" ELSE "not counted").
+            ASSIGN
+                /* What a narrow window leaves out */
+                oCell:ToolTipText     = (IF NOT lNarrow THEN ""
+                                         ELSE IF NOT ttRow.counted THEN "not counted"
+                                         ELSE Formatter:FormatCell(ttRow.metric_value[i]) + " " + ttRow.cell_severity[i])
+                oCell:Value           = BOX(cText)
+                oCell:Style:BackColor = (IF ttRow.cell_severity[i] EQ "" THEN oNoColor ELSE oTheme:GetColor("cell-" + ttRow.cell_severity[i]))
+                oCell:Style:ForeColor = (IF ttRow.cell_severity[i] NE "" THEN oTheme:GetColor("cell-" + ttRow.cell_severity[i] + "-text")
+                                         ELSE IF ttRow.metric_value[i] EQ 0 THEN oMuted
+                                         ELSE oNoColor).
+        END.
+
+    END METHOD.
+
+    /* From ttLine, an index or a note */
+    METHOD PRIVATE VOID FillIndexRow ( INPUT poRow AS DataGridViewRow ):
+
+        DEFINE VARIABLE oCell    AS DataGridViewCell     NO-UNDO.
+        DEFINE VARIABLE oNoColor AS System.Drawing.Color NO-UNDO.
+        DEFINE VARIABLE lIndex   AS LOGICAL              NO-UNDO.
+        DEFINE VARIABLE cTip     AS CHARACTER            NO-UNDO.
+        DEFINE VARIABLE i        AS INTEGER              NO-UNDO.
+
+        /* A cell has only one tooltip, so it spells out the mark, and in a narrow window it has the fields too */
+        cTip = ttLine.line_text + (IF ttLine.meaning EQ "" THEN "" ELSE CHR(10) + ttLine.meaning)
+            + (IF NOT lNarrow OR ttLine.field_names EQ "" THEN "" ELSE CHR(10) + "Fields: " + ttLine.field_names).
+        ASSIGN
+            lIndex                           = ttLine.kind EQ "index"
+            oNoColor                         = System.Drawing.Color:Empty
+            poRow:DefaultCellStyle:BackColor = oNoColor
+            poRow:Cells[0]:Value             = BOX(FALSE).
+        DO i = 1 TO 6:
+            oCell = poRow:Cells[i].
+            ASSIGN
+                oCell:Value           = BOX("")
+                oCell:Style:BackColor = oNoColor
+                oCell:Style:ForeColor = oNoColor
+                oCell:Style:Padding   = NEW Padding(0)
+                /* A narrow window has no room for the fields */
+                oCell:ToolTipText     = (IF NOT lIndex THEN ttLine.line_text
+                                         ELSE IF lNarrow OR i EQ 1 THEN cTip
+                                         ELSE IF i GT 2 THEN ttLine.field_names
+                                         ELSE "").
+        END.
+        ASSIGN
+            poRow:Cells[1]:Value         = BOX(ttLine.line_text)
+            poRow:Cells[1]:Style:Padding = NEW Padding((IF lNarrow THEN 14 ELSE 20), 0, 0, 0).
+        IF NOT lIndex THEN DO:
+            poRow:Cells[1]:Style:ForeColor = oTheme:GetColor("muted").
+            RETURN.
+        END.
+        ASSIGN
+            poRow:Cells[2]:Value           = BOX(ttLine.reads_text)
+            poRow:Cells[2]:Style:ForeColor = (IF ttLine.quiet THEN oTheme:GetColor("muted") ELSE oNoColor).
+        /* Written over the columns that follow */
+        IF NOT lNarrow THEN poRow:Cells[3]:Value = BOX(ttLine.field_names).
+
+    END METHOD.
+
+    METHOD PRIVATE CHARACTER GetRowKind ( INPUT piRow AS INTEGER ):
+        DEFINE VARIABLE oKind AS System.Object NO-UNDO.
+        oKind = oGrid:Rows[piRow]:Tag.
+        RETURN (IF VALID-OBJECT(oKind) THEN STRING(UNBOX(oKind)) ELSE "table").
     END METHOD.
 
     METHOD PRIVATE VOID UpdateFooter():
@@ -589,6 +765,13 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oKeepOnTop:AutoSize          = TRUE
             oKeepOnTop:Tag               = BOX("text")
             oKeepOnTop:Margin            = NEW Padding(0, 2, 12, 2)
+            oIndexActivity               = NEW CheckBox()
+            oIndexActivity:Name          = "index-activity"
+            oIndexActivity:Text          = "Inde&x activity"
+            oIndexActivity:AutoSize      = TRUE
+            oIndexActivity:Tag           = BOX("text")
+            oIndexActivity:Margin        = NEW Padding(0, 2, 12, 2)
+            oIndexActivity:Visible       = FALSE
             oThresholds                  = oTheme:CreateButton("T&hresholds...", "thresholds", "secondary")
             oThresholds:Padding          = NEW Padding(2, 0, 2, 0)
             /* As high as the lists beside it */
@@ -634,6 +817,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oOptions:Controls:Add(oWindows).
         oOptions:Controls:Add(oIntervals).
         oOptions:Controls:Add(oHideInactive).
+        oOptions:Controls:Add(oIndexActivity).
         oOptions:Controls:Add(oKeepOnTop).
         oOptions:Controls:Add(oThresholds).
         CenterInRows(oOptions).
@@ -645,6 +829,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oIntervals:SelectedIndexChanged:Subscribe(OnInput).
         oHideInactive:CheckedChanged:Subscribe(OnInput).
         oKeepOnTop:CheckedChanged:Subscribe(OnInput).
+        oIndexActivity:CheckedChanged:Subscribe(OnInput).
         oOptionsButton:CheckedChanged:Subscribe(OnInput).
         oRefresh:Click:Subscribe(OnInput).
         oReset:Click:Subscribe(OnInput).
@@ -945,6 +1130,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             WHEN "windows"       THEN oMonitor:ChooseWindow(ENTRY(oWindows:SelectedIndex + 1, Preferences:ComparisonWindows)).
             WHEN "intervals"     THEN oMonitor:ChooseRefreshInterval(INTEGER(ENTRY(oIntervals:SelectedIndex + 1, Preferences:RefreshIntervals))).
             WHEN "hide-inactive" THEN oMonitor:HideInactive(oHideInactive:Checked).
+            WHEN "index-activity" THEN oMonitor:ChooseIndexActivity(oIndexActivity:Checked).
             WHEN "options"       THEN ShowParts().
             WHEN "thresholds"    THEN EditThresholds().
             WHEN "show-all"      THEN SetTableOnly(FALSE).
@@ -1038,18 +1224,90 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     END METHOD.
 
     METHOD PRIVATE VOID OnCellClick ( INPUT poSender AS System.Object, INPUT poArgs AS DataGridViewCellEventArgs ):
-        IF poArgs:ColumnIndex EQ 0 AND poArgs:RowIndex GE 0 THEN TogglePin(poArgs:RowIndex).
+        IF poArgs:RowIndex GE 0 THEN DO:
+            IF poArgs:ColumnIndex EQ 0 THEN TogglePin(poArgs:RowIndex).
+            ELSE IF poArgs:ColumnIndex EQ 1 THEN ToggleSection(poArgs:RowIndex).
+        END.
         CATCH oError AS Progress.Lang.Error:
             ErrorBox:ShowError(oError).
         END CATCH.
     END METHOD.
 
-    /* The tick boxes of .NET are always light */
+    /* The tick boxes of .NET are always light. Rows of indexes have none, and their texts are wider than a column */
     METHOD PRIVATE VOID OnCellPainting ( INPUT poSender AS System.Object, INPUT poArgs AS DataGridViewCellPaintingEventArgs ):
-        IF poArgs:ColumnIndex NE 0 OR poArgs:RowIndex LT 0 THEN RETURN.
-        poArgs:PaintBackground(poArgs:CellBounds, TRUE).
-        oTheme:PaintBox(poArgs:Graphics, poArgs:CellBounds, VALID-OBJECT(poArgs:Value) AND LOGICAL(UNBOX(poArgs:Value))).
+
+        DEFINE VARIABLE cKind AS CHARACTER NO-UNDO.
+
+        IF poArgs:RowIndex LT 0 THEN RETURN.
+        cKind = GetRowKind(poArgs:RowIndex).
+        IF poArgs:ColumnIndex EQ 0 AND cKind EQ "table" THEN DO:
+            IF NOT oTheme:IsDark THEN RETURN.
+            poArgs:PaintBackground(poArgs:CellBounds, TRUE).
+            oTheme:PaintBox(poArgs:Graphics, poArgs:CellBounds, VALID-OBJECT(poArgs:Value) AND LOGICAL(UNBOX(poArgs:Value))).
+        END.
+        ELSE IF poArgs:ColumnIndex EQ 0 OR (cKind EQ "note") OR (cKind EQ "index" AND poArgs:ColumnIndex GT 2 AND NOT lNarrow) THEN
+            /* Without the content, which OnRowPainted writes */
+            poArgs:Paint(poArgs:CellBounds, CAST(Progress.Util.EnumHelper:Or(
+                Progress.Util.EnumHelper:Or(DataGridViewPaintParts:Background, DataGridViewPaintParts:SelectionBackground),
+                DataGridViewPaintParts:Border), DataGridViewPaintParts)).
+        ELSE
+            RETURN.
         poArgs:Handled = TRUE.
+
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+
+    END METHOD.
+
+    /* What goes beyond one cell: the notes, the fields of an index, and the chevron of a table */
+    METHOD PRIVATE VOID OnRowPainted ( INPUT poSender AS System.Object, INPUT poArgs AS DataGridViewRowPostPaintEventArgs ):
+
+        DEFINE VARIABLE oFirst AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE cKind  AS CHARACTER                NO-UNDO.
+
+        cKind = GetRowKind(poArgs:RowIndex).
+        IF cKind EQ "table" THEN DO:
+            oFirst = oGrid:GetCellDisplayRectangle(1, poArgs:RowIndex, FALSE).
+            IF oFirst:Width GT 0 THEN
+                oTheme:PaintChevron(poArgs:Graphics, oFirst:Left + 4, oFirst:Top + INTEGER(TRUNCATE(oFirst:Height / 2, 0)),
+                    oApp:Monitor:IsSectionOpen(STRING(UNBOX(oGrid:Rows[poArgs:RowIndex]:Cells[1]:Value)))).
+        END.
+        ELSE IF cKind EQ "note" THEN
+            PaintAcross(poArgs:Graphics, poArgs:RowIndex, 1, (IF lNarrow THEN 16 ELSE 22)).
+        ELSE IF NOT lNarrow THEN
+            /* Apart from the reads, which end right where this starts */
+            PaintAcross(poArgs:Graphics, poArgs:RowIndex, 3, 12).
+
+        CATCH oError AS Progress.Lang.Error:
+            ErrorBox:ShowError(oError).
+        END CATCH.
+
+    END METHOD.
+
+    /* The text of a cell over it and all columns to its right */
+    METHOD PRIVATE VOID PaintAcross
+        ( INPUT poGraphics AS System.Drawing.Graphics,
+          INPUT piRow      AS INTEGER,
+          INPUT piColumn   AS INTEGER,
+          INPUT piIndent   AS INTEGER ):
+
+        DEFINE VARIABLE oFrom AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE oTo   AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE oArea AS System.Drawing.Rectangle NO-UNDO.
+        DEFINE VARIABLE oCell AS DataGridViewCell         NO-UNDO.
+
+        ASSIGN
+            oFrom = oGrid:GetCellDisplayRectangle(piColumn, piRow, FALSE)
+            oTo   = oGrid:GetCellDisplayRectangle(6, piRow, FALSE)
+            oCell = oGrid:Rows[piRow]:Cells[piColumn].
+        IF oFrom:Width EQ 0 OR oTo:Width EQ 0 THEN RETURN.
+        oArea = NEW System.Drawing.Rectangle(oFrom:Left + piIndent, oFrom:Top, oTo:Right - oFrom:Left - piIndent - 4, oFrom:Height - 1).
+        TextRenderer:DrawText(poGraphics, STRING(UNBOX(oCell:Value)), oGrid:Font, oArea,
+            (IF piColumn EQ 1 THEN oTheme:GetColor("muted") ELSE oTheme:GetColor("text")),
+            CAST(Progress.Util.EnumHelper:Or(Progress.Util.EnumHelper:Or(TextFormatFlags:VerticalCenter, TextFormatFlags:EndEllipsis),
+                TextFormatFlags:NoPrefix), TextFormatFlags)).
+
     END METHOD.
 
     METHOD PRIVATE VOID OnGridKey ( INPUT poSender AS System.Object, INPUT poArgs AS KeyEventArgs ):
@@ -1062,6 +1320,13 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
                     poArgs:SuppressKeyPress = TRUE.
                 TogglePin(oGrid:CurrentCell:RowIndex).
             END.
+            WHEN Keys:Enter THEN
+                IF oApp:Monitor:IndexActivity THEN DO:
+                    ASSIGN
+                        poArgs:Handled          = TRUE
+                        poArgs:SuppressKeyPress = TRUE.
+                    ToggleSection(oGrid:CurrentCell:RowIndex).
+                END.
             WHEN Keys:F3 THEN DO:
                 poArgs:Handled = TRUE.
                 SortBy(oGrid:CurrentCell:ColumnIndex).
@@ -1081,9 +1346,20 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
 
     METHOD PRIVATE VOID TogglePin ( INPUT piRow AS INTEGER ):
         DEFINE VARIABLE cTable AS CHARACTER NO-UNDO.
+        /* Indexes have no pins */
+        IF GetRowKind(piRow) NE "table" THEN RETURN.
         cTable = UNBOX(oGrid:Rows[piRow]:Cells[1]:Value).
         oApp:Marks:TogglePin(cTable).
         oApp:Monitor:UpdateView().
+    END METHOD.
+
+    METHOD PRIVATE VOID ToggleSection ( INPUT piRow AS INTEGER ):
+        DEFINE VARIABLE cTable AS CHARACTER NO-UNDO.
+        IF NOT oApp:Monitor:IndexActivity OR GetRowKind(piRow) NE "table" THEN RETURN.
+        cTable = UNBOX(oGrid:Rows[piRow]:Cells[1]:Value).
+        oApp:Monitor:ToggleSection(cTable).
+        Announcer:Announce(THIS-OBJECT, SUBSTITUTE("Indexes of &1 &2", cTable,
+            (IF oApp:Monitor:IsSectionOpen(cTable) THEN "shown" ELSE "hidden")), FALSE).
     END METHOD.
 
 END CLASS.

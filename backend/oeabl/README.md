@@ -29,7 +29,11 @@ The build stops if a security setting could not be changed, for example because 
 - **Session numbers:** the API uses `_Connect-Id`, but `_UserTableStat` uses `_Connect-Usr`. `ResponseBuilder.cls` translates them.
 - **Speed:** `_UserTableStat` has an index only on its record number. Searching it by session or table reads the records of all
   sessions before that one, for every table: 28 seconds with 800 tables and user number 50. `TableStats.cls` calculates the record numbers instead.
-- **Tables that are not counted:** tables outside `-tablerangesize` have no statistics record. Idle ones inside it do.
+- **Tables that are not counted:** tables outside `-tablerangesize` have no statistics record. Idle ones inside it do. The
+  same goes for indexes and `-indexrangesize`.
+- **Index activity:** `_IndexStat-id` and `_UserIndexStat-Num` are the index number, `_Idx-num`. `_UserIndexStat` has blocks
+  of records per session like `_UserTableStat`. The time goes into handling thousands of indexes in ABL more than into
+  reading them, so look there to make it faster.
 - **Tables with the same name:** SQL can make them if their owners differ. Only then, all but the one of `PUB` get the owner in front. So
   a new table can change the name of an older one, and take over the pins and thresholds that are saved under it. SQL also allows
   dots in names. Such names are in quotes, as in `"SALES.CUSTOMER"`.

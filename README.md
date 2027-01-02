@@ -5,10 +5,11 @@
 TableScope shows what is happening on each table of a running database, in close to real
 time: how many reads, creates, updates and deletes, for all sessions or a single one.
 Counts are shown as changes since a baseline that you control.
+For OpenEdge, it can also show the reads from each index of a table.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
-  <img src="assets/screenshot-light.png" alt="The monitor page: totals of reads, creates, updates and deletes above a table with the counts of each database table. One table is pinned to the top, and two values are marked as warning and critical.">
+  <img src="assets/screenshot-light.png" alt="The monitor page: totals of reads, creates, updates and deletes above a table with the counts of each database table. One table is pinned to the top and expanded to show the reads and fields of its indexes, and two values are marked as warning and critical.">
 </picture>
 
 Its parts are joined by a small [REST API](docs/api-contract.md), so each one
@@ -27,7 +28,7 @@ testing, and can show just the table:
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-gui-dark.png">
-    <img src="assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top, and two values are marked as warning and critical.">
+    <img src="assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top and open, with the reads of three of its indexes below it, one marked (pu) for primary and unique. Two values are marked as warning and critical.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-gui-table-only-dark.png">

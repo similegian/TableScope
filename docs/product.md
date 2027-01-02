@@ -46,7 +46,7 @@ All figures are changes since a baseline, never raw counters.
 | Window | Counts from |
 |---|---|
 | Since Reset | The last Reset. Before the first one, the start of the database |
-| Since Last Refresh | The refresh before this one |
+| Since Last Refresh | The refresh before this one. The first data counts from the start of the database |
 | Since Database Start | The start of the database, or of the selected session |
 
 - If the database starts counting again, after a restart or a reset of its statistics, the app starts new baselines at zero and says
@@ -65,6 +65,27 @@ All figures are changes since a baseline, never raw counters.
   depend on colour.
 - The CSV export contains the rows as shown, on all pages. Its name says which server, database, window and session it is from, and
   whether the data was stale. Its headings are for people, as on the screen, not for programs.
+
+### Index activity
+
+Shows which indexes an action read. It is what the database did with an index since the baseline, not how often a query chose it:
+OpenEdge does not count that. So the app never calls it "index usage".
+
+- An **Index activity** toggle, off the first time and then remembered. It is only shown if the server supports it for the database.
+- Off: no index data is requested and rows cannot be expanded, so refreshes cost no more than without it.
+- On: each table row expands to its indexes: name with a mark, (p) for primary, (u) for unique or (pu) for both, with a tooltip that spells it out, Reads, then fields. Sorted by Reads, highest first.
+- Session, window, Refresh, Reset and Hide Inactive apply to indexes as to tables.
+- With Hide Inactive on, indexes without reads are left out. A table with none left says "No index reads".
+- A table with index reads but no table activity counts as active, only while the toggle is on.
+- Indexes that are not counted say "not counted". The section says how many there are, even if they are hidden.
+- Several sections can be open. They stay open until another database is chosen or the app closes. There is no "expand all".
+- With the toggle off, Reset still reads the indexes once, and starts tables and indexes from that same reading, so that their
+  numbers fit. Until the read is done, the app says that it is resetting, so that nothing to be measured starts too early. Then it
+  says that it is done, until the next refresh. If the read fails, or has no indexes, the tables start from the last data as usual,
+  the indexes show "…" until the next Reset, and the app says so.
+- Without earlier numbers to compare with, for example with Since Last Refresh just after switching the toggle on, it shows "…".
+- The names and fields of the indexes are loaded when the toggle is switched on.
+- There is no index search, and no pins, thresholds or CSV export for indexes. The CSV export does not change.
 
 ### Refreshing
 
@@ -94,6 +115,7 @@ It behaves as above, except for this:
 - It can show only the table. Stale data, errors and restarts of the database are still shown, and also whether a filter or a
   session limits what is there, including Hide Inactive. How many tables are not counted is only shown with everything else.
 - The API always has to be at `/api` below the base URL of a server. The web app can use another path.
+- When it is narrow, the fields of an index are a tooltip.
 - The title shows how many tables have a critical value, so that the taskbar tells it when another app covers the window.
 - Times are always in 24 hours.
 
@@ -137,7 +159,7 @@ Leaving out accounts keeps it easy to set up. It only reads statistics: it never
 - **Restarted databases, on servers that do not send `counting_since`.** The app cannot tell that the counters started again at zero,
   and shows no activity until the old numbers are passed. Reset the baseline after a restart. The OpenEdge server sends it.
 - **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See
-  [Deploying on PASOE](deploy-pasoe.md#1-count-every-table).
+  [Deploying on PASOE](deploy-pasoe.md#1-count-every-table-and-index).
 - **Settings do not move** between browsers, computers, or the web app and the Windows app.
 - **PostgreSQL offers only all sessions,** because it has no counters per session. It also shows activity only after the transaction
   has ended, and up to 10 seconds later. It keeps its counters over a normal restart, so "Since Database Start" can

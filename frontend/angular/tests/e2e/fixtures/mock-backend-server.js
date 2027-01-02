@@ -17,9 +17,44 @@ const defaultDatabases = [
     label: 'Sports 2000',
     host: 'localhost',
     platform: 'OpenEdge',
-    type: 'PROGRESS'
+    type: 'PROGRESS',
+    index_activity: true
   }
 ];
+
+// The reads of each index are its share of the reads of its table, so they grow together
+const defaultIndexes = {
+  customer: [
+    { index_name: 'CustNum', primary: true, unique: true, fields: ['CustNum'], share: 0.5 },
+    { index_name: 'Name', fields: ['Name'], share: 1 },
+    { index_name: 'Comments', fields: ['Comments'], share: 0, counted: false }
+  ],
+  order: [
+    { index_name: 'OrderNum', primary: true, unique: true, fields: ['OrderNum'], share: 1 },
+    { index_name: 'CustOrder', unique: true, fields: ['CustNum', 'OrderNum'], share: 0 }
+  ],
+  invoice: [
+    { index_name: 'InvoiceNum', primary: true, unique: true, fields: ['InvoiceNum'], share: 1 }
+  ]
+};
+
+function listIndexes() {
+  return Object.entries(defaultIndexes).map(([tableName, indexes]) => ({
+    table_name: tableName,
+    indexes: indexes.map(({ share, counted, ...index }) => index)
+  }));
+}
+
+function addIndexReads(tables) {
+  return tables.map((table) => ({
+    ...table,
+    indexes: (defaultIndexes[table.table_name] ?? []).map(({ index_name, share, counted }) => ({
+      index_name,
+      reads: Math.floor(table.reads * share),
+      ...(counted === false && { counted })
+    }))
+  }));
+}
 
 const defaultSessions = [
   {
@@ -214,6 +249,11 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (url.pathname === '/api/databases/sports2000/indexes') {
+    writeJson(response, 200, { tables: listIndexes() });
+    return;
+  }
+
   if (url.pathname === '/api/databases/sports2000/stats') {
     if (state.offlineRemaining > 0) {
       state.offlineRemaining -= 1;
@@ -227,10 +267,11 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    const tables = getStatsSnapshot(sessionId);
     writeJson(response, 200, {
       timestamp: getTimestamp(state.statsRequestCount),
       counting_since: state.countingSince,
-      tables: getStatsSnapshot(sessionId)
+      tables: url.searchParams.get('indexes') === 'true' ? addIndexReads(tables) : tables
     });
     return;
   }

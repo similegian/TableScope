@@ -52,6 +52,8 @@ activity, and none for about half of them.
 
 `archive` in `sports2020` is a table that the database does not count.
 
+Both databases have index activity. `customer` in `sports2020` has an index, `Comments`, that the database does not count.
+
 ---
 
 ## What It Covers
@@ -61,6 +63,8 @@ activity, and none for about half of them.
 - `GET /api/databases/{db_id}/stats` — returns all tables with live-incrementing counters
 - `GET /api/databases/{db_id}/stats?session_id={n}` — returns the stats of one session
 - `GET /api/databases/{db_id}/sessions` — returns active sessions
+- `GET /api/databases/{db_id}/indexes` — returns the indexes of every table
+- `GET /api/databases/{db_id}/stats?indexes=true` — adds the reads of each index to its table
 - CORS headers on all responses — works with Angular dev server on a different port
 - HTTP 404 for an unknown `db_id`, and for the stopped one
 - HTTP 400 for an invalid `session_id`

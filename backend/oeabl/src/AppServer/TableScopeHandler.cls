@@ -67,6 +67,7 @@ CLASS TableScopeHandler INHERITS WebHandler:
         DEFINE VARIABLE cDbId           AS CHARACTER NO-UNDO.
         DEFINE VARIABLE cSessionIdParam AS CHARACTER NO-UNDO.
         DEFINE VARIABLE iSessionId      AS INTEGER   NO-UNDO.
+        DEFINE VARIABLE lIndexes        AS LOGICAL   NO-UNDO.
 
         CASE poRequest:UriTemplate:
 
@@ -83,21 +84,29 @@ CLASS TableScopeHandler INHERITS WebHandler:
                 RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetSessions(cDbId), StatusCodeEnum:OK).
             END.
 
+            WHEN "/api/databases/~{db_id~}/indexes" THEN DO:
+                cDbId = poRequest:GetPathParameter("db_id").
+                IF NOT CONNECTED(cDbId) THEN
+                    RETURN THIS-OBJECT:WriteErrorResponse(StatusCodeEnum:NotFound, "Database not found").
+                RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetIndexes(cDbId), StatusCodeEnum:OK).
+            END.
+
             WHEN "/api/databases/~{db_id~}/stats" THEN DO:
                 cDbId = poRequest:GetPathParameter("db_id").
                 IF NOT CONNECTED(cDbId) THEN
                     RETURN THIS-OBJECT:WriteErrorResponse(StatusCodeEnum:NotFound, "Database not found").
 
                 cSessionIdParam = poRequest:URI:GetQueryValue("session_id").
+                lIndexes = poRequest:URI:GetQueryValue("indexes") EQ "true".
                 IF cSessionIdParam NE ? THEN DO:
                     /* INTEGER() rounds decimals, so only digits are let through */
                     ASSIGN iSessionId = INTEGER(cSessionIdParam) NO-ERROR.
                     IF ERROR-STATUS:ERROR OR iSessionId LE 0 OR TRIM(cSessionIdParam, "0123456789") NE "" THEN
                         RETURN THIS-OBJECT:WriteErrorResponse(StatusCodeEnum:BadRequest, "Invalid session_id").
-                    RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetSessionStats(cDbId, iSessionId), StatusCodeEnum:OK).
+                    RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetSessionStats(cDbId, iSessionId, lIndexes), StatusCodeEnum:OK).
                 END.
                 ELSE
-                    RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetStats(cDbId), StatusCodeEnum:OK).
+                    RETURN THIS-OBJECT:WriteJsonResponse(THIS-OBJECT:Responses:GetStats(cDbId, lIndexes), StatusCodeEnum:OK).
             END.
 
             OTHERWISE

@@ -159,11 +159,12 @@
     </sequential>
   </macrodef>
 
-  <!-- Counts only the first two tables of the schema, and only the first one for each session -->
+  <!-- Counts only the first two tables of the schema, and only the first one for each session. The same with their
+       indexes, whose numbers start at 8: three of them, and only the first one for each session -->
   <macrodef name="start-test-database">
     <attribute name="network" default=""/>
     <sequential>
-      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2 -usertablerangesize 1 @{network}"/>
+      <test-database-command program="_mprosrv" arguments="-basetable 1 -tablerangesize 2 -usertablerangesize 1 -indexrangesize 10 -userindexrangesize 8 @{network}"/>
     </sequential>
   </macrodef>
 

@@ -24,7 +24,7 @@ public final class ApiServer implements AutoCloseable {
 
     private static final Logger LOG = System.getLogger(ApiServer.class.getName());
     private static final int THREADS = 16;
-    private static final Pattern DATABASE_PATH = Pattern.compile("/api/databases/([^/]+)/(stats|sessions)");
+    private static final Pattern DATABASE_PATH = Pattern.compile("/api/databases/([^/]+)/(stats|sessions|indexes)");
     private static final Pattern POSITIVE_INTEGER = Pattern.compile("0*[1-9][0-9]*");
 
     /** The value of the header Host: a name or an address, and maybe a port. */
@@ -176,14 +176,18 @@ public final class ApiServer implements AutoCloseable {
         if (matcher.group(2).equals("sessions")) {
             return Answer.ofDatabase(responses.sessions(databaseId));
         }
+        if (matcher.group(2).equals("indexes")) {
+            return Answer.ofDatabase(responses.indexes(databaseId));
+        }
+        boolean indexes = parameter(query, "indexes").map("true"::equalsIgnoreCase).orElse(false);
         Optional<String> sessionId = parameter(query, "session_id");
         if (sessionId.isEmpty()) {
-            return Answer.ofDatabase(responses.stats(databaseId));
+            return Answer.ofDatabase(responses.stats(databaseId, indexes));
         }
         if (!POSITIVE_INTEGER.matcher(sessionId.get()).matches()) {
             return Answer.error(400, "Invalid session_id");
         }
-        return Answer.ofDatabase(responses.sessionStats(databaseId, toLong(sessionId.get())));
+        return Answer.ofDatabase(responses.sessionStats(databaseId, toLong(sessionId.get()), indexes));
     }
 
     /** A number that is too large is still a positive integer. No session has it, nor the largest long. */

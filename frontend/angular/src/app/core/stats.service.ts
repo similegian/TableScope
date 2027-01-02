@@ -3,13 +3,28 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Subject, firstValueFrom } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
-import { ApiService, type TableStatsResponseRow } from './api.service';
+import { ApiService, type IndexStatsResponseRow, type TableStatsResponse, type TableStatsResponseRow } from './api.service';
 import { DatabaseStoreService } from './database-store.service';
+import { IndexActivityService } from './index-activity.service';
 import { describeRequestFailure } from './request-failure.utility';
 import { ServerStoreService } from './server-store.service';
 import { SessionStoreService, type SelectedSession } from './session-store.service';
 
 export type ComparisonWindow = 'since_reset' | 'since_last_refresh' | 'since_database_start';
+
+// Of a Reset that has to read new counters
+export interface ResetReading {
+  state: 'reading' | 'done' | 'failed';
+  // When the data was read that the tables count from if it fails
+  from: string;
+}
+
+export interface IndexDeltaRow {
+  index_name: string;
+  // Null if there are no numbers to show: none now, or none to compare with
+  reads: number | null;
+  counted?: false;
+}
 
 export interface TableDeltaRow {
   table_name: string;
@@ -20,6 +35,14 @@ export interface TableDeltaRow {
   total: number;
   // Only there if the database does not count the activity, so the zeros mean nothing
   counted?: false;
+  // Only there if the current numbers include the indexes
+  indexes?: readonly IndexDeltaRow[];
+}
+
+export interface IndexSnapshotRow {
+  index_name: string;
+  reads: number;
+  counted?: false;
 }
 
 export interface TableSnapshotRow {
@@ -29,16 +52,56 @@ export interface TableSnapshotRow {
   updates: number;
   deletes: number;
   counted?: false;
+  indexes?: readonly IndexSnapshotRow[];
+}
+
+function isCounter(value: number): boolean {
+  return Number.isInteger(value) && value >= 0;
+}
+
+function parseIndexRow({ index_name, reads, counted }: IndexStatsResponseRow): IndexSnapshotRow {
+  if (typeof index_name !== 'string' || index_name === '' || !isCounter(reads)) {
+    throw new TypeError(`Invalid stats for index ${JSON.stringify(index_name)}.`);
+  }
+
+  return { index_name, reads, ...(counted === false && { counted }) };
 }
 
 // Throws if a value is missing or wrong. Showing it as zero would look like a table without activity
-function parseTableRow({ table_name, reads, creates, updates, deletes, counted }: TableStatsResponseRow): TableSnapshotRow {
+function parseTableRow({ table_name, reads, creates, updates, deletes, counted, indexes }: TableStatsResponseRow): TableSnapshotRow {
   const hasName = typeof table_name === 'string' && table_name.length > 0;
-  if (!hasName || [reads, creates, updates, deletes].some((counter) => !Number.isInteger(counter) || counter < 0)) {
+  if (!hasName || [reads, creates, updates, deletes].some((counter) => !isCounter(counter))) {
     throw new TypeError(`Invalid stats for table ${JSON.stringify(table_name)}.`);
   }
 
-  return { table_name, reads, creates, updates, deletes, ...(counted === false && { counted }) };
+  const indexRows = indexes?.map((row) => parseIndexRow(row));
+  if (indexRows !== undefined && new Set(indexRows.map((row) => row.index_name)).size !== indexRows.length) {
+    throw new TypeError(`Table ${JSON.stringify(table_name)} has the same index twice.`);
+  }
+
+  return {
+    table_name,
+    reads,
+    creates,
+    updates,
+    deletes,
+    ...(counted === false && { counted }),
+    ...(indexRows !== undefined && { indexes: indexRows })
+  };
+}
+
+function parseTables({ tables }: TableStatsResponse): TableSnapshotRow[] {
+  if (!Array.isArray(tables)) {
+    throw new TypeError('Invalid stats response.');
+  }
+
+  return tables.map((row) => parseTableRow(row));
+}
+
+function withoutIndexes(row: TableSnapshotRow): TableSnapshotRow {
+  const copy = { ...row };
+  delete copy.indexes;
+  return copy;
 }
 
 function createSnapshotMap(rows: readonly TableSnapshotRow[]): Map<string, TableSnapshotRow> {
@@ -47,6 +110,19 @@ function createSnapshotMap(rows: readonly TableSnapshotRow[]): Map<string, Table
 
 function clampDelta(currentValue: number, baselineValue: number): number {
   return Math.max(0, currentValue - baselineValue);
+}
+
+// A baseline row without indexes was read without them, so there is nothing to compare with
+function createIndexDeltaRows(
+  currentIndexes: readonly IndexSnapshotRow[],
+  baselineRow: TableSnapshotRow | undefined
+): IndexDeltaRow[] {
+  const baselineReads = new Map(baselineRow?.indexes?.map((index) => [index.index_name, index.reads]));
+  const unknown = baselineRow !== undefined && baselineRow.indexes === undefined;
+  return currentIndexes.map((index) => ({
+    ...index,
+    reads: unknown ? null : clampDelta(index.reads, baselineReads.get(index.index_name) ?? 0)
+  }));
 }
 
 function createDeltaRow(
@@ -65,7 +141,8 @@ function createDeltaRow(
     updates,
     deletes,
     total: reads + creates + updates + deletes,
-    ...(currentRow.counted === false && { counted: currentRow.counted })
+    ...(currentRow.counted === false && { counted: currentRow.counted }),
+    ...(currentRow.indexes !== undefined && { indexes: createIndexDeltaRows(currentRow.indexes, baselineRow) })
   };
 }
 
@@ -103,6 +180,7 @@ export class StatsService {
   private readonly serverStore = inject(ServerStoreService);
   private readonly databaseStore = inject(DatabaseStoreService);
   private readonly sessionStore = inject(SessionStoreService);
+  private readonly indexActivity = inject(IndexActivityService);
 
   private readonly currentRowsState = signal<readonly TableSnapshotRow[]>(createEmptySnapshot());
   private readonly resetBaselineState = signal<readonly TableSnapshotRow[]>(createEmptySnapshot());
@@ -113,9 +191,12 @@ export class StatsService {
   private readonly errorMessageState = signal<string | null>(null);
   private readonly lastSuccessfulRefreshAtState = signal<string | null>(null);
   private readonly countingRestartedAtState = signal<string | null>(null);
+  private readonly resetReadingState = signal<ResetReading | null>(null);
   private countingSince: string | null = null;
   // Cancels the request in progress
   private readonly cancelRequest = new Subject<void>();
+  // Cancels the reading for a Reset
+  private readonly cancelResetReading = new Subject<void>();
   private shownSelection: string | null = null;
 
   public readonly rows = computed(() => createDeltaRows(this.currentRowsState(), this.baselineRows()));
@@ -127,6 +208,8 @@ export class StatsService {
   public readonly lastSuccessfulRefreshAt = this.lastSuccessfulRefreshAtState.asReadonly();
   // Set if the database started counting again while its activity was shown, until the next reset
   public readonly countingRestartedAt = this.countingRestartedAtState.asReadonly();
+  // Null unless the last Reset had to read new counters. 'done' only lasts until the next refresh
+  public readonly resetReading = this.resetReadingState.asReadonly();
 
   public constructor() {
     effect(() => {
@@ -152,20 +235,21 @@ export class StatsService {
     this.loadingState.set(true);
     this.errorMessageState.set(null);
 
+    const indexes = this.indexActivity.enabled();
+    if (indexes) {
+      void this.indexActivity.loadIndexes();
+    }
+
     try {
       const response = await firstValueFrom(
         this.apiService
-          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, selectedSession?.session_id ?? null)
+          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, selectedSession?.session_id ?? null, indexes)
           .pipe(takeUntil(this.cancelRequest)),
         { defaultValue: 'cancelled' as const }
       );
       if (response === 'cancelled') {
         // Whoever cancelled it has already updated the state
         return;
-      }
-
-      if (!Array.isArray(response.tables)) {
-        throw new TypeError('Invalid stats response.');
       }
 
       if (typeof response.timestamp !== 'string' || response.timestamp === '') {
@@ -177,12 +261,15 @@ export class StatsService {
         return;
       }
 
-      const tables = response.tables.map((row) => parseTableRow(row));
+      const tables = parseTables(response);
       this.lastRefreshBaselineState.set(this.currentRowsState());
       this.checkCountingSince(response.counting_since ?? null);
       this.currentRowsState.set(tables);
       this.lastSuccessfulRefreshAtState.set(response.timestamp);
       this.staleState.set(false);
+      if (this.resetReadingState()?.state === 'done') {
+        this.resetReadingState.set(null);
+      }
     } catch (error) {
       this.logRefreshFailure(error);
       this.staleState.set(true);
@@ -201,8 +288,24 @@ export class StatsService {
   }
 
   public resetBaseline(): void {
-    this.resetBaselineState.set(this.currentRowsState());
+    this.cancelResetReading.next();
+    const rows = this.currentRowsState();
     this.countingRestartedAtState.set(null);
+
+    // Index activity that is switched on later has to count from this Reset too, and its numbers have to fit those of the
+    // tables. The last data has no current index counters, so both need a new reading. Before the first data, both are zero
+    const needsReading = this.indexActivity.supported() && rows.length > 0
+      && (!this.indexActivity.enabled() || rows.some((row) => row.indexes === undefined));
+    if (!needsReading) {
+      this.resetReadingState.set(null);
+      this.resetBaselineState.set(rows);
+      return;
+    }
+
+    // Until the reading is there, and if it fails, the tables start from the last data and the indexes are unknown
+    this.resetBaselineState.set(rows.map((row) => withoutIndexes(row)));
+    // There is data, or no reading would be needed
+    void this.readResetBaseline(this.lastSuccessfulRefreshAt() ?? '');
   }
 
   public setComparisonWindow(comparisonWindow: ComparisonWindow): void {
@@ -220,16 +323,62 @@ export class StatsService {
     this.errorMessageState.set(null);
     this.lastSuccessfulRefreshAtState.set(null);
     this.countingRestartedAtState.set(null);
+    this.resetReadingState.set(null);
     this.countingSince = null;
     this.cancelRequest.next();
+    this.cancelResetReading.next();
+  }
+
+  // Starts tables and indexes of the Reset that was just made from one reading
+  private async readResetBaseline(from: string): Promise<void> {
+    const activeServer = this.serverStore.activeServer();
+    const activeDatabase = this.databaseStore.activeDatabase();
+    const selectedSession = this.sessionStore.selectedSession();
+    if (activeServer === null || activeDatabase === null) {
+      return;
+    }
+
+    this.resetReadingState.set({ state: 'reading', from });
+    try {
+      const response = await firstValueFrom(
+        this.apiService
+          .getTableStats(activeServer.baseUrl, activeDatabase.db_id, selectedSession?.session_id ?? null, true)
+          .pipe(takeUntil(this.cancelResetReading)),
+        { defaultValue: 'cancelled' as const }
+      );
+      if (response === 'cancelled') {
+        // Whoever cancelled it has already updated the state
+        return;
+      }
+
+      // Counters of another session, or from after a restart, are no baseline
+      const tables = parseTables(response);
+      // No tables at all, as for an ended session, or none with indexes, as when the server may not read them just now
+      const usable = !isOtherSession(selectedSession, response.session_started_at)
+        && (response.counting_since ?? this.countingSince) === this.countingSince
+        && tables.some((row) => row.indexes !== undefined);
+      if (usable) {
+        // A table that the reading lacks keeps its old start
+        const read = new Set(tables.map((row) => row.table_name));
+        this.resetBaselineState.update((rows) => [...tables, ...rows.filter((row) => !read.has(row.table_name))]);
+        this.resetReadingState.set({ state: 'done', from });
+        return;
+      }
+    } catch (error) {
+      this.logRefreshFailure(error);
+    }
+
+    this.resetReadingState.set({ state: 'failed', from });
   }
 
   // Compared with counters from before a restart, new activity would look like none
   private checkCountingSince(countingSince: string | null): void {
     if (countingSince !== null && this.countingSince !== null && countingSince !== this.countingSince) {
+      this.cancelResetReading.next();
       this.resetBaselineState.set(createEmptySnapshot());
       this.lastRefreshBaselineState.set(createEmptySnapshot());
       this.countingRestartedAtState.set(countingSince);
+      this.resetReadingState.set(null);
     }
     this.countingSince = countingSince ?? this.countingSince;
   }

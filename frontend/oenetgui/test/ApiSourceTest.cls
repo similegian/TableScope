@@ -145,4 +145,16 @@ CLASS ApiSourceTest IMPLEMENTS IReplyHandler:
         System.Windows.Forms.Application:ExitThread().
     END METHOD.
 
+    @Test.
+    METHOD PUBLIC VOID AsksForIndexes():
+        DEFINE VARIABLE oSource AS ApiSource NO-UNDO.
+        oSource = NEW ApiSource("http://alpha:3001/").
+        Assert:Equals("http://alpha:3001/api/databases/sales/indexes", oSource:BuildUrl(NEW Request("indexes", "sales", ?, 1))).
+        Assert:Equals("http://alpha:3001/api/databases/sales/stats?indexes=true",
+            oSource:BuildUrl(NEW Request("stats", "sales", ?, 1, TRUE))).
+        Assert:Equals("http://alpha:3001/api/databases/sales/stats?session_id=7&indexes=true",
+            oSource:BuildUrl(NEW Request("baseline", "sales", 7, 1, TRUE))).
+        Assert:Equals("http://alpha:3001/api/databases/sales/stats", oSource:BuildUrl(NEW Request("stats", "sales", ?, 1, FALSE))).
+    END METHOD.
+
 END CLASS.

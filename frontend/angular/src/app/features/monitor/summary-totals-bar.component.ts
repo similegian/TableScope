@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { FormatSummaryPipe } from '../../shared/pipes/format-summary.pipe';
 import type { TableDeltaRow } from '../../core/stats.service';
 
-function createTotalComputed(rows: () => readonly TableDeltaRow[], key: keyof Omit<TableDeltaRow, 'table_name' | 'total' | 'counted'>): () => number {
+function createTotalComputed(rows: () => readonly TableDeltaRow[], key: 'reads' | 'creates' | 'updates' | 'deletes'): () => number {
   return computed(() => rows().reduce((total, row) => total + row[key], 0));
 }
 

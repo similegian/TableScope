@@ -6,7 +6,7 @@ to, so it does not need PASOE. It is made to sit beside the app that you are tes
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshot-gui-dark.png">
-    <img src="../../assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top, and two values are marked as warning and critical.">
+    <img src="../../assets/screenshot-gui-light.png" width="400" alt="The Windows app as a narrow window: the controls in one row, the totals of reads, creates, updates and deletes, and a table with the counts of each database table. One table is pinned to the top and open, with the reads of three of its indexes below it, one marked (pu) for primary and unique. Two values are marked as warning and critical.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshot-gui-table-only-dark.png">
@@ -54,7 +54,7 @@ You can also connect a database directly. There are two ways:
   ```
 
 The app saves pins and thresholds under the logical name (`-ld`), so keep it the same. It counts only the tables that the database
-counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table).
+counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table-and-index).
 
 ## Keys
 
@@ -63,6 +63,7 @@ counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table).
 | F5 | Refresh |
 | F11 | Show only the table, and everything again. Escape does that too |
 | F3 | Sort by the current column of the table |
+| Enter | With Index activity on, show or hide the indexes of the current table. A click on its name does the same |
 | Space bar | Pin the current table, or unpin it |
 
 ## Settings

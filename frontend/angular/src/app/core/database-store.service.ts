@@ -8,6 +8,8 @@ export interface DatabaseEntry {
   host?: string;
   platform?: string;
   type?: string;
+  // True if the server can tell the reads of the indexes
+  index_activity?: boolean;
 }
 
 @Injectable({

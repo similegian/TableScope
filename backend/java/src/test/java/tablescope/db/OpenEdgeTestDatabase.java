@@ -54,15 +54,45 @@ final class OpenEdgeTestDatabase {
                       INITIAL ""
                       ORDER 10
 
+                    ADD FIELD "num" OF "%1$s" AS integer
+                      FORMAT ">>9"
+                      INITIAL "0"
+                      ORDER 20
+
                     """.formatted(table));
+            // The others get the index that OpenEdge makes for a table without one
+            if (table.equals("customer")) {
+                schema.append("""
+                        ADD INDEX "ByName" ON "customer"
+                          AREA "Schema Area"
+                          PRIMARY
+                          INDEX-FIELD "name" ASCENDING
+
+                        ADD INDEX "ByNum" ON "customer"
+                          AREA "Schema Area"
+                          INDEX-FIELD "num" ASCENDING
+                          INDEX-FIELD "name" ASCENDING
+
+                        """);
+            } else if (table.equals("table3")) {
+                schema.append("""
+                        ADD INDEX "OneName" ON "table3"
+                          AREA "Schema Area"
+                          UNIQUE
+                          PRIMARY
+                          INDEX-FIELD "name" ASCENDING
+
+                        """);
+            }
         }
         return schema.toString();
     }
 
-    /** Counts the first 300 tables, and only the first 200 of them for each session. */
+    /** Counts the first 300 tables and indexes, and only the first 200 of them for each session. */
     void start() throws Exception {
         run("_mprosrv", NAME, "-H", "localhost", "-S", String.valueOf(port), "-n", "60", "-Mn", "5", "-Ma", "20",
-                "-basetable", "1", "-tablerangesize", "300", "-usertablerangesize", "200");
+                "-basetable", "1", "-tablerangesize", "300", "-usertablerangesize", "200",
+                "-indexrangesize", "300", "-userindexrangesize", "200");
     }
 
     void stop() throws Exception {
@@ -83,6 +113,10 @@ final class OpenEdgeTestDatabase {
         return connector(System.getProperty("user.name"), "any").connect();
     }
 
+    Database connectAs(String user) {
+        return new Database(NAME, "Test", new OpenEdge(), connector(user, PASSWORD));
+    }
+
     private Connector connector(String user, String password) {
         return new Drivers(dlc.resolve("java")).connector(new DatabaseSettings(NAME, "Test", new OpenEdge(),
                 "jdbc:datadirect:openedge://localhost:" + port + ";databaseName=" + NAME, user, password));
@@ -94,7 +128,21 @@ final class OpenEdgeTestDatabase {
             for (String table : List.of("_File", "_TableStat", "_UserTableStat", "_Connect", "_DbStatus")) {
                 statement.execute("GRANT SELECT ON PUB.\"" + table + "\" TO " + USER);
             }
+            for (String table : OpenEdge.INDEX_TABLES) {
+                statement.execute("GRANT SELECT ON PUB.\"" + table + "\" TO " + USER);
+            }
             statement.execute("CREATE USER '" + USER + "', '" + PASSWORD + "'");
+        }
+        owner.commit();
+    }
+
+    /** A user as an earlier version of the install guide made it, without the rights for index activity. */
+    static void createUserWithoutIndexes(Connection owner, String name) throws SQLException {
+        try (Statement statement = owner.createStatement()) {
+            for (String table : List.of("_File", "_TableStat", "_UserTableStat", "_Connect", "_DbStatus")) {
+                statement.execute("GRANT SELECT ON PUB.\"" + table + "\" TO " + name);
+            }
+            statement.execute("CREATE USER '" + name + "', '" + PASSWORD + "'");
         }
         owner.commit();
     }

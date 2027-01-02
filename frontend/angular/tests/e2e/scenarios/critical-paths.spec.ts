@@ -608,3 +608,64 @@ test('enter on threshold close button closes modal without saving', async ({ pag
   await expect(page.locator('#threshold-panel')).toBeVisible();
   await expect(thresholdRuleItems).toHaveCount(initialRuleCount);
 });
+
+test('index activity shows which indexes were read, and is remembered', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  await expect(page.getByRole('button', { name: 'Indexes of customer' })).toHaveCount(0);
+
+  const row = page.locator('table.activity-table tbody tr', { hasText: 'customer' }).first();
+  const height = async (): Promise<number> => {
+    const box = await row.boundingBox();
+    return box?.height ?? 0;
+  };
+  const heightWithoutIndexes = await height();
+
+  await page.getByRole('checkbox', { name: 'Index activity' }).check();
+  await expect(page.getByRole('button', { name: 'Indexes of customer' })).toBeVisible();
+  expect(await height()).toBe(heightWithoutIndexes);
+  await page.getByRole('button', { name: 'Indexes of customer' }).press('Enter');
+  // The toolbar with both toggles wraps, so that the page does not scroll sideways
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth)).toBeLessThanOrEqual(0);
+
+  const indexes = page.getByRole('table', { name: 'Indexes of customer' });
+  await expect(indexes.getByRole('rowheader')).toHaveText([/Name/u, /CustNum/u, /Comments/u]);
+  await expect(indexes.getByRole('row', { name: /Comments/u })).toContainText('not counted');
+
+  // The mark is spelled out for the pointer and for the keyboard, and Escape closes the tooltip
+  const mark = indexes.getByRole('button', { name: 'primary, unique' });
+  const tooltip = indexes.locator('.index-mark__tooltip');
+  await expect(tooltip).toBeHidden();
+  await mark.hover();
+  await expect(tooltip).toBeVisible();
+  await tooltip.hover();
+  await expect(tooltip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  await mark.focus();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  await page.getByRole('checkbox', { name: 'Hide inactive' }).check();
+  await expect(indexes.getByRole('rowheader')).toHaveCount(2);
+  await expect(page.getByText('does not count 1 of the indexes')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Servers' }).click();
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Index activity' })).toBeChecked();
+  await expect(indexes).toBeVisible();
+});
+
+test('the toolbar stays on one row on a wide screen', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  await page.getByRole('checkbox', { name: 'Index activity' }).check();
+
+  for (const width of [1101, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const search = await page.getByRole('searchbox').or(page.getByPlaceholder('Filter tables…')).first().boundingBox();
+    const exportButton = await page.getByRole('button', { name: '↓ Export' }).boundingBox();
+    expect(Math.abs((search?.y ?? 0) - (exportButton?.y ?? Number.MAX_SAFE_INTEGER))).toBeLessThan(4);
+    const overflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+  }
+});

@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import tablescope.db.DatabaseType;
+import tablescope.db.Index;
+import tablescope.db.IndexCounters;
 import tablescope.db.Session;
 import tablescope.db.TableCounters;
 
@@ -23,6 +25,12 @@ public final class FakeType implements DatabaseType {
     public final List<Session> sessions = new ArrayList<>();
     public List<TableCounters> tables = List.of();
     public Map<Long, List<TableCounters>> tablesOfSessions = Map.of();
+    /** Null if the database has no index activity. */
+    public Map<String, List<Index>> indexes;
+    public Map<String, List<IndexCounters>> indexCounters = Map.of();
+    public Map<Long, Map<String, List<IndexCounters>>> indexCountersOfSessions = Map.of();
+    /** As if the user had no right to read the indexes. */
+    public boolean indexesRefused;
     public Instant since = START;
     /** If there are any, they come before {@link #since}. */
     public final Deque<Instant> nextSince = new ArrayDeque<>();
@@ -109,6 +117,30 @@ public final class FakeType implements DatabaseType {
     public List<TableCounters> counters(Connection connection, Session session) {
         whileReading.run();
         return tablesOfSessions.getOrDefault(session.id(), List.of());
+    }
+
+    @Override
+    public boolean hasIndexActivity(Connection connection) throws SQLException {
+        check(connection);
+        if (indexesRefused) {
+            throw new SQLException("Access denied");
+        }
+        return indexes != null;
+    }
+
+    @Override
+    public Map<String, List<Index>> indexes(Connection connection) {
+        return indexes;
+    }
+
+    @Override
+    public Map<String, List<IndexCounters>> indexCounters(Connection connection) {
+        return indexCounters;
+    }
+
+    @Override
+    public Map<String, List<IndexCounters>> indexCounters(Connection connection, Session session) {
+        return indexCountersOfSessions.getOrDefault(session.id(), Map.of());
     }
 
     @Override

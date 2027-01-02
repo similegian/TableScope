@@ -22,6 +22,17 @@ function getMetricClassName(metric: ThresholdMetric): string {
   imports: [FormatTableCellPipe],
   template: `
     <th scope="row" class="table-name-cell">
+      @if (expandable()) {
+        <button
+          type="button"
+          class="expand-button"
+          (click)="expandToggle.emit(entry().row.table_name)"
+          [attr.aria-expanded]="expanded()"
+          [attr.aria-label]="'Indexes of ' + entry().row.table_name"
+        >
+          <span aria-hidden="true">{{ expanded() ? '▼' : '▶' }}</span>
+        </button>
+      }
       <button
         type="button"
         class="pin-button"
@@ -54,7 +65,11 @@ export class ActivityTableRowComponent {
   readonly entry = input.required<DisplayRow>();
   readonly getCellMatch = input.required<(row: TableDeltaRow, metric: ThresholdMetric) => ThresholdMatch | null>();
 
+  readonly expandable = input(false);
+  readonly expanded = input(false);
+
   readonly pinToggle = output<string>();
+  readonly expandToggle = output<string>();
 
   protected readonly metricColumns = METRIC_COLUMNS;
 
