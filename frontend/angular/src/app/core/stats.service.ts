@@ -86,6 +86,12 @@ function parseTables({ tables }: TableStatsResponse): TableSnapshotRow[] {
   return tables.map((row) => parseTableRow(row));
 }
 
+function withoutIndexes(row: TableSnapshotRow): TableSnapshotRow {
+  const copy = { ...row };
+  delete copy.indexes;
+  return copy;
+}
+
 function createSnapshotMap(rows: readonly TableSnapshotRow[]): Map<string, TableSnapshotRow> {
   return new Map(rows.map((row) => [row.table_name, row]));
 }
@@ -176,8 +182,8 @@ export class StatsService {
   private countingSince: string | null = null;
   // Cancels the request in progress
   private readonly cancelRequest = new Subject<void>();
-  // Cancels the reading of the index counters for a Reset
-  private readonly cancelIndexBaseline = new Subject<void>();
+  // Cancels the reading for a Reset
+  private readonly cancelResetReading = new Subject<void>();
   private shownSelection: string | null = null;
 
   public readonly rows = computed(() => createDeltaRows(this.currentRowsState(), this.baselineRows()));
@@ -264,14 +270,22 @@ export class StatsService {
   }
 
   public resetBaseline(): void {
-    this.cancelIndexBaseline.next();
+    this.cancelResetReading.next();
     const rows = this.currentRowsState();
-    this.resetBaselineState.set(rows);
     this.countingRestartedAtState.set(null);
-    // Index activity that is switched on later has to count from this Reset too
-    if (this.indexActivity.supported() && rows.some((row) => row.indexes === undefined)) {
-      void this.readIndexBaseline();
+
+    // Index activity that is switched on later has to count from this Reset too, and its numbers have to fit those of the
+    // tables. The last data has no current index counters, so both need a new reading. Before the first data, both are zero
+    const needsReading = this.indexActivity.supported() && rows.length > 0
+      && (!this.indexActivity.enabled() || rows.some((row) => row.indexes === undefined));
+    if (!needsReading) {
+      this.resetBaselineState.set(rows);
+      return;
     }
+
+    // Until the reading is there, and if it fails, the tables start from the last data and the indexes are unknown
+    this.resetBaselineState.set(rows.map((row) => withoutIndexes(row)));
+    void this.readResetBaseline();
   }
 
   public setComparisonWindow(comparisonWindow: ComparisonWindow): void {
@@ -291,11 +305,11 @@ export class StatsService {
     this.countingRestartedAtState.set(null);
     this.countingSince = null;
     this.cancelRequest.next();
-    this.cancelIndexBaseline.next();
+    this.cancelResetReading.next();
   }
 
-  // Adds the index counters to the baseline of the Reset that was just made. Without them, index activity shows as unknown
-  private async readIndexBaseline(): Promise<void> {
+  // Starts tables and indexes of the Reset that was just made from one reading
+  private async readResetBaseline(): Promise<void> {
     const activeServer = this.serverStore.activeServer();
     const activeDatabase = this.databaseStore.activeDatabase();
     const selectedSession = this.sessionStore.selectedSession();
@@ -307,7 +321,7 @@ export class StatsService {
       const response = await firstValueFrom(
         this.apiService
           .getTableStats(activeServer.baseUrl, activeDatabase.db_id, selectedSession?.session_id ?? null, true)
-          .pipe(takeUntil(this.cancelIndexBaseline)),
+          .pipe(takeUntil(this.cancelResetReading)),
         { defaultValue: 'cancelled' as const }
       );
       // Counters of another session, or from after a restart, are no baseline
@@ -316,11 +330,10 @@ export class StatsService {
         return;
       }
 
-      const indexes = new Map(parseTables(response).map((row) => [row.table_name, row.indexes]));
-      this.resetBaselineState.update((rows) => rows.map((row) => {
-        const tableIndexes = indexes.get(row.table_name);
-        return tableIndexes === undefined ? row : { ...row, indexes: tableIndexes };
-      }));
+      // A table that the reading lacks, for example because the session has just ended, keeps its old start
+      const tables = parseTables(response);
+      const read = new Set(tables.map((row) => row.table_name));
+      this.resetBaselineState.update((rows) => [...tables, ...rows.filter((row) => !read.has(row.table_name))]);
     } catch (error) {
       this.logRefreshFailure(error);
     }
@@ -329,7 +342,7 @@ export class StatsService {
   // Compared with counters from before a restart, new activity would look like none
   private checkCountingSince(countingSince: string | null): void {
     if (countingSince !== null && this.countingSince !== null && countingSince !== this.countingSince) {
-      this.cancelIndexBaseline.next();
+      this.cancelResetReading.next();
       this.resetBaselineState.set(createEmptySnapshot());
       this.lastRefreshBaselineState.set(createEmptySnapshot());
       this.countingRestartedAtState.set(countingSince);
