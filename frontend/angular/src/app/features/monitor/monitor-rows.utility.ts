@@ -34,9 +34,11 @@ function isActive(row: TableDeltaRow, indexActivity = false): boolean {
 export function buildIndexSection(
   list: ReadonlyMap<string, readonly IndexEntry[]> | null,
   row: TableDeltaRow,
-  hideInactive: boolean
+  hideInactive: boolean,
+  failed = false
 ): IndexSection {
-  const entries = list?.get(row.table_name) ?? [];
+  const known = list?.get(row.table_name);
+  const entries = known ?? [];
   const deltas = new Map(row.indexes?.map((index) => [index.index_name, index]));
   const all = entries.map((entry) => {
     const delta = deltas.get(entry.index_name);
@@ -49,7 +51,10 @@ export function buildIndexSection(
 
   let message: string | null = null;
   if (list === null) {
-    message = 'The names of the indexes are not loaded.';
+    message = failed ? 'The indexes could not be loaded.' : 'Loading indexes...';
+  } else if (known === undefined) {
+    // The table is newer than the list, which is not the same as having no indexes
+    message = 'The indexes of this table are not known.';
   } else if (entries.length === 0) {
     message = 'No indexes';
   } else if (rows.length === 0) {

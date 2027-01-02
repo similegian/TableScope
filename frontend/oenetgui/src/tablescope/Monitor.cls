@@ -28,6 +28,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     /* The server and database that the indexes are of */
     DEFINE PRIVATE VARIABLE cIndexServer     AS CHARACTER NO-UNDO.
     DEFINE PRIVATE VARIABLE cIndexDatabase   AS CHARACTER NO-UNDO.
+    DEFINE PRIVATE VARIABLE cOpenDatabase    AS CHARACTER NO-UNDO.
     DEFINE PRIVATE VARIABLE oIndexes         AS IndexList NO-UNDO.
     /* The start of the session that was asked for */
     DEFINE PRIVATE VARIABLE cAskedStart      AS CHARACTER NO-UNDO.
@@ -336,8 +337,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         IF NOT THIS-OBJECT:IndexActivity OR oIndexes:Loaded OR lLoadingIndexes THEN RETURN.
         ASSIGN
             iIndexAttempt          = iIndexAttempt + 1
-            lLoadingIndexes        = TRUE
-            THIS-OBJECT:IndexError = "".
+            lLoadingIndexes        = TRUE.
         Send(NEW Request("indexes", oSelection:DatabaseId, ?, iIndexAttempt)).
     END METHOD.
 
@@ -355,6 +355,8 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             THIS-OBJECT:IndexError = "Could not load the indexes. " + poReply:DescribeFailure().
         ELSE IF NOT TakeIndexList(poReply:Body) THEN
             THIS-OBJECT:IndexError = "Could not load the indexes. " + NEW Reply(poReply:Asked, "invalid", 0):DescribeFailure().
+        ELSE
+            THIS-OBJECT:IndexError = "".
         UpdateView().
     END METHOD.
 
@@ -431,10 +433,14 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
     METHOD PRIVATE VOID ClearIfOther():
         IF oSelection:Version EQ cShown THEN RETURN.
         oActivity:Clear().
-        /* The indexes are of a database, whatever the session. Open tables stay open until another one is chosen */
+        /* Open tables stay open until another database, or a database of another server, is chosen */
+        IF oServers:ActiveId NE ? AND oSelection:DatabaseId NE ? THEN DO:
+            IF cOpenDatabase NE "" AND cOpenDatabase NE oServers:ActiveId + "/" + oSelection:DatabaseId THEN oIndexes:CloseAll().
+            cOpenDatabase = oServers:ActiveId + "/" + oSelection:DatabaseId.
+        END.
+        /* The indexes are of a database, whatever the session */
         IF cIndexServer NE STRING(oServers:SelectionVersion) OR cIndexDatabase NE oSelection:DatabaseId THEN DO:
             ForgetIndexList().
-            IF cIndexDatabase NE oSelection:DatabaseId THEN oIndexes:CloseAll().
             ASSIGN
                 cIndexServer   = STRING(oServers:SelectionVersion)
                 cIndexDatabase = oSelection:DatabaseId.

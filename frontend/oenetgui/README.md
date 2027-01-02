@@ -54,7 +54,7 @@ You can also connect a database directly. There are two ways:
   ```
 
 The app saves pins and thresholds under the logical name (`-ld`), so keep it the same. It counts only the tables that the database
-counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table).
+counts, see [Count every table](../../docs/deploy-pasoe.md#1-count-every-table-and-index).
 
 ## Keys
 

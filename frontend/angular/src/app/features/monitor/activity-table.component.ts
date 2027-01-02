@@ -100,13 +100,14 @@ export class ActivityTableComponent {
   readonly indexes = input<ReadonlyMap<string, readonly IndexEntry[]> | null>(null);
   readonly expandedTables = input<ReadonlySet<string>>(new Set<string>());
   readonly hideInactive = input(false);
+  readonly indexesFailed = input(false);
 
   readonly expandToggle = output<string>();
   readonly sortMetricSelect = output<SortMetric>();
   readonly pinToggle = output<string>();
 
   protected indexSection(entry: DisplayRow): IndexSection {
-    return buildIndexSection(this.indexes(), entry.row, this.hideInactive());
+    return buildIndexSection(this.indexes(), entry.row, this.hideInactive(), this.indexesFailed());
   }
 
   protected sortIndicator(metric: SortMetric): string {

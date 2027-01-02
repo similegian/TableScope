@@ -157,7 +157,7 @@ Leaving out accounts keeps it easy to set up. It only reads statistics: it never
 - **Restarted databases, on servers that do not send `counting_since`.** The app cannot tell that the counters started again at zero,
   and shows no activity until the old numbers are passed. Reset the baseline after a restart. The OpenEdge server sends it.
 - **Tables that are not counted.** OpenEdge counts only a range of tables, by default the first 50. See
-  [Deploying on PASOE](deploy-pasoe.md#1-count-every-table).
+  [Deploying on PASOE](deploy-pasoe.md#1-count-every-table-and-index).
 - **Settings do not move** between browsers, computers, or the web app and the Windows app.
 - **PostgreSQL offers only all sessions,** because it has no counters per session. It also shows activity only after the transaction
   has ended, and up to 10 seconds later. It keeps its counters over a normal restart, so "Since Database Start" can

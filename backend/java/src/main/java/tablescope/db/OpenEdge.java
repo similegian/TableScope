@@ -198,12 +198,12 @@ final class OpenEdge implements DatabaseType {
         Map<Integer, String> names = tables(connection);
         Map<Long, List<IndexRecord>> ofFiles = new HashMap<>();
         Map<Long, Long> primaryIndexes = new HashMap<>();
-        Map<Long, String> files = new LinkedHashMap<>();
+        Map<Long, Integer> files = new LinkedHashMap<>();
         query(connection, """
                 SELECT ROWID, "_File-Number", "_Prime-Index" FROM PUB."_File" WHERE "_File-Number" > 0 AND "_Tbl-Type" = 'T'
                 """, row -> {
             primaryIndexes.put(row.getLong(1), row.getLong(3));
-            return files.put(row.getLong(1), names.get(row.getInt(2)));
+            return files.put(row.getLong(1), row.getInt(2));
         });
         query(connection, "SELECT ROWID, \"_File-Recid\", \"_Index-Name\", \"_idx-num\", \"_Unique\" FROM PUB.\"_Index\"", row -> {
             long recid = row.getLong(1);
@@ -212,9 +212,22 @@ final class OpenEdge implements DatabaseType {
                     row.getInt(4), Long.valueOf(recid).equals(primaryIndexes.get(file)), row.getBoolean(5)));
         });
 
-        Map<String, List<IndexRecord>> indexes = new LinkedHashMap<>();
-        files.forEach((file, name) -> indexes.put(name, ofFiles.getOrDefault(file, List.of())));
-        return indexes;
+        return byTableName(files, names, ofFiles);
+    }
+
+    /**
+     * What each file has, by the name of its table. A table that was created after the names were read has none yet, and
+     * is left out.
+     */
+    static <T> Map<String, List<T>> byTableName(Map<Long, Integer> files, Map<Integer, String> names, Map<Long, List<T>> ofFiles) {
+        Map<String, List<T>> byName = new LinkedHashMap<>();
+        files.forEach((file, number) -> {
+            String name = names.get(number);
+            if (name != null) {
+                byName.put(name, ofFiles.getOrDefault(file, List.of()));
+            }
+        });
+        return byName;
     }
 
     @Override

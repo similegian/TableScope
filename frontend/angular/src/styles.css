@@ -801,6 +801,13 @@ body.theme-dark .activity-table thead th {
   color: #93a1b2;
 }
 
+/* The header of the indexes of a table has no background of its own */
+body.theme-dark .activity-table .index-table thead,
+body.theme-dark .activity-table .index-table thead tr,
+body.theme-dark .activity-table .index-table thead th {
+  background: transparent;
+}
+
 body.theme-dark .table-name-cell,
 body.theme-dark .metric-cell {
   color: #dce4ee;

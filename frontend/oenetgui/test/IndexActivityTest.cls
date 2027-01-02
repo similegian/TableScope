@@ -99,11 +99,11 @@ CLASS IndexActivityTest:
     @Test.
     METHOD PUBLIC VOID ComparesWithTheChosenWindow():
         OpenSwitchedOn().
-        /* Nothing to compare with yet */
+        /* As for the tables, the first data counts from zero */
         oApp:Monitor:ChooseWindow("since_last_refresh").
         oApp:Monitor:HideInactive(FALSE).
         oApp:AnswerStats("a:10:0:0:0/name=4/pk=6").
-        Assert:Equals("name ? [name, town], pk (pu) ? [id]", oApp:GetSection("a")).
+        Assert:Equals("pk (pu) 6 [id], name 4 [name, town]", oApp:GetSection("a")).
         oApp:Load("a:13:0:0:0/name=4/pk=9").
         Assert:Equals("pk (pu) 3 [id], name 0 [name, town]", oApp:GetSection("a")).
         oApp:Monitor:ChooseWindow("since_database_start").
@@ -217,6 +217,22 @@ CLASS IndexActivityTest:
     END METHOD.
 
     @Test.
+    METHOD PUBLIC VOID ClosesTablesForTheSameDatabaseOfAnotherServer():
+        OpenSwitchedOn().
+        oApp:AnswerStats("a:1:0:0:0/pk=1").
+        oApp:Monitor:ToggleSection("a").
+        oApp:Monitor:CloseScreen().
+        oApp:Connector:ConnectServer(oApp:AddServer("beta")).
+        oApp:Server:Answer("health", "~{'status':'ok','version':'1'~}").
+        oApp:Server:Answer("databases", "~{'databases':[~{'db_id':'sales','label':'Sales','index_activity':true~}]~}").
+        oApp:Connector:ChooseDatabase("sales").
+        oApp:AnswerSessions().
+        oApp:Monitor:Open().
+        oApp:AnswerSessions().
+        Assert:IsFalse(oApp:Monitor:IsSectionOpen("a")).
+    END METHOD.
+
+    @Test.
     METHOD PUBLIC VOID TriesToLoadTheNamesAgain():
         oApp = NEW TestApp().
         oApp:OpenIndexedMonitor().
@@ -231,6 +247,8 @@ CLASS IndexActivityTest:
         Assert:Equals(" failed", oApp:GetSection("a")).
         oApp:Load("a:1:0:0:0/pk=1").
         Assert:Equals(2, oApp:Server:CountAsked("indexes")).
+        /* The error stays while it is tried again, so that the banner does not flicker */
+        Assert:Equals("Could not load the indexes. The server answered with an error (500).", oApp:Monitor:IndexError).
         oApp:Server:Answer("indexes", "~{'tables':[~{'table_name':'a'~}]~}").
         Assert:IsTrue(oApp:Monitor:IndexError MATCHES "*does not understand*").
         oApp:Load("a:1:0:0:0/pk=1").

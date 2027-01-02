@@ -125,6 +125,7 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
           [getCellMatch]="readCellMatch"
           [indexActivity]="indexActivity.enabled()"
           [indexes]="indexActivity.indexes()"
+          [indexesFailed]="indexActivity.errorMessage() !== null"
           [expandedTables]="indexActivity.expandedTables()"
           [hideInactive]="preferencesStore.hideInactive()"
           (expandToggle)="indexActivity.toggleTable($event)"

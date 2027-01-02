@@ -23,6 +23,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Indexes of customer' }).click();
     await expect(page.getByRole('table', { name: 'Indexes of customer' })).toBeVisible();
     await expectNoProblems(page, 'index activity');
+    // The header of the indexes has no background of its own, in either theme
+    await expect(page.locator('.index-table thead th').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await page.setViewportSize({ width: 420, height: 800 });
     await expectNoProblems(page, 'narrow index activity');
     await page.setViewportSize({ width: 1280, height: 720 });

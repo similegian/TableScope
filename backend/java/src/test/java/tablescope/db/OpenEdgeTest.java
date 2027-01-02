@@ -26,6 +26,13 @@ class OpenEdgeTest {
     }
 
     @Test
+    void leavesOutATableThatHasNoNameYet() {
+        assertEquals(Map.of("customer", List.of("CustNum"), "order", List.of()), OpenEdge.byTableName(
+                Map.of(10L, 1, 20L, 2, 30L, 3), Map.of(1, "customer", 2, "order"),
+                Map.of(10L, List.of("CustNum"), 30L, List.of("pk"))));
+    }
+
+    @Test
     void quotesNamesWithADot() {
         assertEquals(Map.of(1, "customer", 2, "SALES.CUSTOMER", 3, "\"SALES.CUSTOMER\"", 4, "\"A.B\".C", 5, "A.\"B.C\"", 6, "C", 7, "\"B.C\""),
                 OpenEdge.uniqueNames(List.of(

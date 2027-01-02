@@ -80,7 +80,8 @@ CLASS tablescope.Activity:
 
         TEMP-TABLE ttLastRefresh:COPY-TEMP-TABLE(TEMP-TABLE ttCurrent:HANDLE).
         TEMP-TABLE ttIndexLast:COPY-TEMP-TABLE(TEMP-TABLE ttIndexCurrent:HANDLE).
-        lLastIndexes = lIndexes.
+        /* Before the first data there is nothing to compare with but zero, as for the tables */
+        lLastIndexes = lIndexes OR THIS-OBJECT:LastUpdated EQ "".
 
         /* Compared with counters from before a restart, new activity would look like none */
         cSince = JsonReader:GetText(poResponse, "counting_since").

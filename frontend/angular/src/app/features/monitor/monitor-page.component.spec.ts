@@ -216,7 +216,8 @@ describe('MonitorPageComponent', () => {
         customer: [
           { index_name: 'CustNum', primary: true, unique: true, fields: ['CustNum'] },
           { index_name: 'Name', fields: ['Name', 'CustNum'] }
-        ]
+        ],
+        idle: []
       };
       customerReads(3, 40);
     });
@@ -355,6 +356,16 @@ describe('MonitorPageComponent', () => {
       expect(indexRows().map((row) => row[1])).toEqual(['5', '…']);
     });
 
+    it('tells a table that is newer than the list from one without indexes', async () => {
+      await open();
+      await switchOn();
+      server.tables = [...server.tables, table('newer', 1)];
+      await refresh();
+      await expand('newer');
+
+      expect(texts('.index-section__text')).toEqual(['The indexes of this table are not known.']);
+    });
+
     it('keeps sections open until another database is chosen', async () => {
       await open();
       await switchOn();
@@ -405,7 +416,7 @@ describe('MonitorPageComponent', () => {
       await switchOn();
       await expand('customer');
       await shown('Could not load the names of the indexes.');
-      expect(find('.index-section').textContent).toContain('not loaded');
+      expect(find('.index-section').textContent).toContain('The indexes could not be loaded.');
 
       server.indexListIsDown = false;
       await refresh();
