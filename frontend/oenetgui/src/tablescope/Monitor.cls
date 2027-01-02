@@ -38,6 +38,11 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     DEFINE PUBLIC EVENT Changed SIGNATURE VOID ().
 
+    /* Of a reset that has to read new counters: reading, done until the next refresh, failed, or blank. If it fails, the tables
+       count from the data of ResetFrom */
+    DEFINE PUBLIC PROPERTY ResetReading AS CHARACTER NO-UNDO GET. PRIVATE SET.
+    DEFINE PUBLIC PROPERTY ResetFrom    AS CHARACTER NO-UNDO GET. PRIVATE SET.
+
     DEFINE PUBLIC PROPERTY View  AS TableView  NO-UNDO GET. PRIVATE SET.
     DEFINE PUBLIC PROPERTY Marks AS TableMarks NO-UNDO GET. PRIVATE SET.
 
@@ -122,6 +127,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             iBaselineAttempt = iBaselineAttempt + 1
             iIndexAttempt    = iIndexAttempt + 1
             lLoadingIndexes  = FALSE.
+        THIS-OBJECT:ResetReading = "".
     END METHOD.
 
     METHOD PUBLIC VOID Refresh():
@@ -147,11 +153,18 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     METHOD PUBLIC VOID ResetBaseline():
         oActivity:ResetBaseline().
-        iBaselineAttempt = iBaselineAttempt + 1.
+        ASSIGN
+            iBaselineAttempt         = iBaselineAttempt + 1
+            THIS-OBJECT:ResetReading = "".
         /* Also while the indexes are not shown, so that they count from now if they are switched on later. Until the reading is
            there, and if it fails, the tables count from the last data */
-        IF oActivity:NeedsIndexBaseline AND THIS-OBJECT:IndexSupported THEN
+        IF oActivity:NeedsIndexBaseline AND THIS-OBJECT:IndexSupported THEN DO:
+            ASSIGN
+                THIS-OBJECT:ResetReading = "reading"
+                THIS-OBJECT:ResetFrom    = oActivity:LastUpdated.
+            /* Reading a database directly answers at once */
             Send(NEW Request("baseline", oSelection:DatabaseId, oSelection:SessionId, iBaselineAttempt, TRUE)).
+        END.
         UpdateView().
     END METHOD.
 
@@ -370,17 +383,24 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
 
     /* Without it, the tables count from the last data, and the indexes show nothing since the reset, until the next one */
     METHOD PRIVATE VOID HandleBaseline ( INPUT poReply AS Reply ):
+        THIS-OBJECT:ResetReading = (IF TakeBaseline(poReply) THEN "done" ELSE "failed").
+        UpdateView().
+    END METHOD.
+
+    /* False if the answer is no start to count from */
+    METHOD PRIVATE LOGICAL TakeBaseline ( INPUT poReply AS Reply ):
 
         DEFINE VARIABLE cStart AS CHARACTER NO-UNDO.
 
-        IF NOT poReply:Succeeded THEN RETURN.
+        IF NOT poReply:Succeeded THEN RETURN FALSE.
         cStart = JsonReader:GetText(poReply:Body, "session_started_at").
-        IF poReply:Asked:SessionId NE ? AND cStart NE ? AND oSelection:SessionStart NE ? AND cStart NE oSelection:SessionStart THEN RETURN.
-        oActivity:SetBaseline(poReply:Body).
-        UpdateView().
+        IF poReply:Asked:SessionId NE ? AND cStart NE ? AND oSelection:SessionStart NE ? AND cStart NE oSelection:SessionStart THEN
+            RETURN FALSE.
+        RETURN oActivity:SetBaseline(poReply:Body).
 
         CATCH oError AS Progress.Lang.Error:
             /* Damaged, which is the same as no answer */
+            RETURN FALSE.
         END CATCH.
 
     END METHOD.
@@ -406,6 +426,12 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
             RETURN.
         END.
         THIS-OBJECT:Stale = FALSE.
+        IF THIS-OBJECT:ResetReading EQ "done" THEN THIS-OBJECT:ResetReading = "".
+        /* After a restart, everything counts from zero, and a reading that is still on its way is of no use */
+        IF oActivity:RestartedAt NE "" AND NOT oActivity:NeedsIndexBaseline AND THIS-OBJECT:ResetReading NE "" THEN
+            ASSIGN
+                iBaselineAttempt         = iBaselineAttempt + 1
+                THIS-OBJECT:ResetReading = "".
         UpdateView().
 
     END METHOD.
@@ -447,6 +473,7 @@ CLASS tablescope.Monitor IMPLEMENTS IReplyHandler:
         END.
         iBaselineAttempt = iBaselineAttempt + 1.
         ASSIGN
+            THIS-OBJECT:ResetReading = ""
             cShown                   = oSelection:Version
             iStatsAttempt            = iStatsAttempt + 1
             lLoadingStats            = FALSE

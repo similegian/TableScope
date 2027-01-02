@@ -38,7 +38,8 @@ export function buildIndexSection(
   failed = false
 ): IndexSection {
   const known = list?.get(row.table_name);
-  const entries = known ?? [];
+  // A name that is there twice is the same index, which is shown once
+  const entries = (known ?? []).filter((entry, position) => known?.findIndex((other) => other.index_name === entry.index_name) === position);
   const deltas = new Map(row.indexes?.map((index) => [index.index_name, index]));
   const all = entries.map((entry) => {
     const delta = deltas.get(entry.index_name);

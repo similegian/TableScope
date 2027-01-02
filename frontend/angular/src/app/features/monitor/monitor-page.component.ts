@@ -97,6 +97,26 @@ import { ThresholdPanelComponent } from './threshold-panel.component';
         </div>
       }
 
+      <!-- Always there, so that screen readers announce what appears in it -->
+      <div class="monitor-page__reset-status" role="status">
+        @if (statsService.resetReading(); as reset) {
+          <p class="monitor-page__notice">
+            @switch (reset.state) {
+              @case ('reading') {
+                Resetting… Wait until this is done before you start what you want to measure.
+              }
+              @case ('done') {
+                Reset done.
+              }
+              @case ('failed') {
+                The Reset could not read new counters. Tables count from the data of {{ reset.from | formatTimestamp }}, and indexes
+                show … until the next Reset.
+              }
+            }
+          </p>
+        }
+      </div>
+
       @if (statsService.countingRestartedAt(); as countingRestartedAt) {
         <p class="monitor-page__notice" role="status">
           The database started counting again at {{ countingRestartedAt | formatTimestamp }}, after a restart or a reset of its

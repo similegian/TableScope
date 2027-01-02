@@ -46,7 +46,7 @@ All figures are changes since a baseline, never raw counters.
 | Window | Counts from |
 |---|---|
 | Since Reset | The last Reset. Before the first one, the start of the database |
-| Since Last Refresh | The refresh before this one |
+| Since Last Refresh | The refresh before this one. The first data counts from the start of the database |
 | Since Database Start | The start of the database, or of the selected session |
 
 - If the database starts counting again, after a restart or a reset of its statistics, the app starts new baselines at zero and says
@@ -80,7 +80,9 @@ OpenEdge does not count that. So the app never calls it "index usage".
 - Indexes that are not counted say "not counted". The section says how many there are, even if they are hidden.
 - Several sections can be open. They stay open until another database is chosen or the app closes. There is no "expand all".
 - With the toggle off, Reset still reads the indexes once, and starts tables and indexes from that same reading, so that their
-  numbers fit. If that read fails, the tables start from the last data as usual, and the indexes show "…" until the next Reset.
+  numbers fit. Until the read is done, the app says that it is resetting, so that nothing to be measured starts too early. Then it
+  says that it is done, until the next refresh. If the read fails, or has no indexes, the tables start from the last data as usual,
+  the indexes show "…" until the next Reset, and the app says so.
 - Without earlier numbers to compare with, for example with Since Last Refresh just after switching the toggle on, it shows "…".
 - The names and fields of the indexes are loaded when the toggle is switched on.
 - There is no index search, and no pins, thresholds or CSV export for indexes. The CSV export does not change.

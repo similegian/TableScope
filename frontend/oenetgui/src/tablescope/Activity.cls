@@ -55,6 +55,9 @@ CLASS tablescope.Activity:
         PARENT-ID-RELATION FOR ttReceived, ttReceivedIndex PARENT-ID-FIELD parent_id.
 
     DEFINE PRIVATE VARIABLE cCountingSince AS CHARACTER NO-UNDO INITIAL ?.
+    /* The tables that were parsed last have the indexes that were asked for. A server leaves them out of all tables, if it may
+       not read them just then */
+    DEFINE PRIVATE VARIABLE lParsedIndexes AS LOGICAL NO-UNDO.
 
     /* When the server read the counters. Blank until the first ones are there */
     DEFINE PUBLIC PROPERTY LastUpdated AS CHARACTER NO-UNDO GET. PRIVATE SET.
@@ -103,7 +106,7 @@ CLASS tablescope.Activity:
         TEMP-TABLE ttCurrent:COPY-TEMP-TABLE(TEMP-TABLE ttNew:HANDLE).
         TEMP-TABLE ttIndexCurrent:COPY-TEMP-TABLE(TEMP-TABLE ttIndexNew:HANDLE).
         ASSIGN
-            lIndexes                = plIndexes
+            lIndexes                = lParsedIndexes
             THIS-OBJECT:LastUpdated = cTimestamp.
 
     END METHOD.
@@ -119,17 +122,19 @@ CLASS tablescope.Activity:
     END METHOD.
 
     /* A reading for a reset that did not have the counters of the indexes. Tables and indexes both count from it, so that their
-       numbers fit. Ignores one from after a restart, which counts from zero, and one without tables, as for an ended session */
-    METHOD PUBLIC VOID SetBaseline ( INPUT poResponse AS JsonObject ):
+       numbers fit. Returns false and ignores one from after a restart, which counts from zero, one without indexes, and one
+       without tables, as for an ended session */
+    METHOD PUBLIC LOGICAL SetBaseline ( INPUT poResponse AS JsonObject ):
         DEFINE VARIABLE cSince AS CHARACTER NO-UNDO.
-        IF NOT THIS-OBJECT:NeedsIndexBaseline THEN RETURN.
+        IF NOT THIS-OBJECT:NeedsIndexBaseline THEN RETURN FALSE.
         cSince = JsonReader:GetText(poResponse, "counting_since").
-        IF cSince NE ? AND cCountingSince NE ? AND cSince NE cCountingSince THEN RETURN.
+        IF cSince NE ? AND cCountingSince NE ? AND cSince NE cCountingSince THEN RETURN FALSE.
         ParseTables(JsonReader:GetArray(poResponse, "tables"), TRUE).
-        IF NOT CAN-FIND(FIRST ttNew) AND CAN-FIND(FIRST ttCurrent) THEN RETURN.
+        IF NOT lParsedIndexes OR NOT CAN-FIND(FIRST ttNew) AND CAN-FIND(FIRST ttCurrent) THEN RETURN FALSE.
         TEMP-TABLE ttReset:COPY-TEMP-TABLE(TEMP-TABLE ttNew:HANDLE).
         TEMP-TABLE ttIndexReset:COPY-TEMP-TABLE(TEMP-TABLE ttIndexNew:HANDLE).
         lResetIndexes = TRUE.
+        RETURN TRUE.
     END METHOD.
 
     /* The indexes are no longer asked for, so what there is gets old. The baseline of the last reset stays */
@@ -242,6 +247,7 @@ CLASS tablescope.Activity:
     METHOD PRIVATE VOID ParseTables ( INPUT poTables AS JsonArray, INPUT plIndexes AS LOGICAL ):
 
         DEFINE VARIABLE oWrapped AS JsonObject NO-UNDO.
+        DEFINE VARIABLE i        AS INTEGER    NO-UNDO.
 
         IF NOT VALID-OBJECT(poTables) THEN
             UNDO, THROW NEW Progress.Lang.AppError("Invalid list of tables", 0).
@@ -249,12 +255,19 @@ CLASS tablescope.Activity:
         EMPTY TEMP-TABLE ttNew.
         EMPTY TEMP-TABLE ttIndexNew.
         DATASET dsReceived:EMPTY-DATASET().
+        lParsedIndexes = plIndexes.
         IF poTables:Length EQ 0 THEN RETURN.
         /* Without the other values of the response, which may be anything */
         oWrapped = NEW JsonObject().
         oWrapped:Add("tables", CAST(poTables:Clone(), JsonArray)).
         IF NOT DATASET dsReceived:READ-JSON("JsonObject", oWrapped, "EMPTY") THEN
             UNDO, THROW NEW Progress.Lang.AppError("Invalid tables", 0).
+        IF plIndexes THEN DO:
+            lParsedIndexes = FALSE.
+            DO i = 1 TO poTables:Length WHILE NOT lParsedIndexes:
+                lParsedIndexes = poTables:GetJsonObject(i):Has("indexes").
+            END.
+        END.
 
         FOR EACH ttReceived:
             /* An unknown number makes the whole condition unknown, and that counts as invalid too */

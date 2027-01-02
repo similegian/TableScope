@@ -126,6 +126,7 @@ CLASS TableStatsTest:
 
         ChangeCustomers().
         FIND _File NO-LOCK WHERE _File._File-Name = "customer" AND _File._Owner = "PUB".
+        FIND _Index NO-LOCK OF _File WHERE _Index._Index-Name = "name".
 
         DO iUsr = 1 TO iMyUsr + 1:
             iRead = Counters(TableStats:GetDbSessionStats("testdb", iUsr), "customer").
@@ -136,6 +137,12 @@ CLASS TableStatsTest:
             Assert:Equals(_UserTableStat._UserTableStat-Update, iRead[3]).
             Assert:Equals(_UserTableStat._UserTableStat-Delete, iRead[4]).
             IF iUsr EQ iMyUsr THEN iMine = iRead[2].
+
+            FIND FIRST _UserIndexStat NO-LOCK
+                WHERE _UserIndexStat._UserIndexStat-Conn = iUsr
+                  AND _UserIndexStat._UserIndexStat-Num  = _Index._idx-num.
+            Assert:Equals(_UserIndexStat._UserIndexStat-read,
+                IndexReads(TableStats:GetDbSessionIndexStats("testdb", iUsr), "customer", "name")).
         END.
         Assert:IsTrue(iMine GE 3).
 

@@ -40,6 +40,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
     DEFINE PRIVATE VARIABLE oStale         AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oProblem       AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oRestarted     AS MessageBar       NO-UNDO.
+    DEFINE PRIVATE VARIABLE oReset         AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oNotCounted    AS MessageBar       NO-UNDO.
     DEFINE PRIVATE VARIABLE oSearch        AS TextBox          NO-UNDO.
     DEFINE PRIVATE VARIABLE oClearSearch   AS Button           NO-UNDO.
@@ -102,6 +103,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             oStale          = NEW MessageBar(oTheme)
             oProblem        = NEW MessageBar(oTheme)
             oRestarted      = NEW MessageBar(oTheme)
+            oReset          = NEW MessageBar(oTheme)
             oNotCounted     = NEW MessageBar(oTheme)
             oNotCounted:Quiet = TRUE
             oStatus         = oTheme:CreateLabel("", "muted")
@@ -124,6 +126,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         THIS-OBJECT:Controls:Add(oTotals).
         THIS-OBJECT:Controls:Add(oNotCounted).
         THIS-OBJECT:Controls:Add(oRestarted).
+        THIS-OBJECT:Controls:Add(oReset).
         THIS-OBJECT:Controls:Add(oProblem).
         THIS-OBJECT:Controls:Add(oStatus).
         oControls = CreateControls().
@@ -321,6 +324,7 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
         oRestarted:ShowMessage(IF oMonitor:RestartedAt NE ""
             THEN SUBSTITUTE("The database started counting again at &1, after a restart or a reset of its statistics. Earlier activity is not included.",
                 cRestarted) ELSE "", "surface", "", "").
+        oReset:ShowMessage(DescribeReset(), "surface", "", "").
         oNotCounted:ShowMessage(IF oView:NotCountedCount GT 0 AND NOT oApp:Preferences:TableOnly
             THEN SUBSTITUTE(IF lNarrow THEN "&1 of &2 tables are not counted (see -tablerangesize)."
                 ELSE "The database does not count the activity of &1 of &2 tables. In OpenEdge, -tablerangesize sets how many it counts.",
@@ -383,6 +387,17 @@ CLASS tablescope.ui.MonitorScreen INHERITS Progress.Windows.UserControl:
             lUpdating = FALSE.
         END FINALLY.
 
+    END METHOD.
+
+    METHOD PRIVATE CHARACTER DescribeReset():
+        CASE oApp:Monitor:ResetReading:
+            WHEN "reading" THEN RETURN "Resetting... Wait until this is done before you start what you want to measure.".
+            WHEN "done"    THEN RETURN "Reset done.".
+            WHEN "failed"  THEN RETURN SUBSTITUTE(
+                "The Reset could not read new counters. Tables count from the data of &1, and indexes show ... until the next Reset.",
+                Formatter:FormatTimestamp(oApp:Monitor:ResetFrom)).
+            OTHERWISE RETURN "".
+        END CASE.
     END METHOD.
 
     /* Only while auto-refresh is off. The messages announce themselves */

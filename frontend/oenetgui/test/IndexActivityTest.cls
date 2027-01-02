@@ -138,6 +138,65 @@ CLASS IndexActivityTest:
         Assert:Equals("pk (pu) 2 [id], name 0 [name, town]", oApp:GetSection("a")).
     END METHOD.
 
+    @Test.
+    METHOD PUBLIC VOID TellsWhetherAResetIsDone():
+        oApp = NEW TestApp().
+        oApp:OpenIndexedMonitor().
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:10:0:0:0").
+        oApp:Monitor:ResetBaseline().
+        Assert:Equals("reading", oApp:Monitor:ResetReading).
+        oApp:Server:Answer("baseline", TestApp:BuildStats("a:11:0:0:0/pk=6", "")).
+        Assert:Equals("done", oApp:Monitor:ResetReading).
+        /* Until the next refresh */
+        oApp:Load("a:12:0:0:0").
+        Assert:Equals("", oApp:Monitor:ResetReading).
+
+        oApp:Monitor:ResetBaseline().
+        oApp:Server:RefuseWith("baseline", "timeout", 0).
+        Assert:Equals("failed", oApp:Monitor:ResetReading).
+        Assert:Equals("2024-03-01T14:22:00Z", oApp:Monitor:ResetFrom).
+        /* Until the next reset or selection */
+        oApp:Load("a:12:0:0:0").
+        Assert:Equals("failed", oApp:Monitor:ResetReading).
+        oApp:Monitor:ChooseSession(7).
+        oApp:AnswerSessions().
+        Assert:Equals("", oApp:Monitor:ResetReading).
+    END METHOD.
+
+    /* As when the account loses the right to read the index statistics for a moment */
+    @Test.
+    METHOD PUBLIC VOID DoesNotStartFromAReadingWithoutTheIndexes():
+        oApp = NEW TestApp().
+        oApp:OpenIndexedMonitor().
+        oApp:AnswerSessions().
+        oApp:AnswerStats("a:100:0:0:0").
+        oApp:Monitor:ResetBaseline().
+        oApp:Server:Answer("baseline", TestApp:BuildStats("a:130:0:0:0", "")).
+        Assert:Equals("failed", oApp:Monitor:ResetReading).
+
+        oApp:Monitor:ChooseIndexActivity(TRUE).
+        oApp:AnswerSessions().
+        oApp:AnswerIndexes().
+        oApp:AnswerStats("a:137:0:0:0/name=4/pk=500").
+        Assert:Equals("a 37/0/0/0/37", oApp:GetShown()).
+        Assert:Equals("name ? [name, town], pk (pu) ? [id]", oApp:GetSection("a")).
+    END METHOD.
+
+    /* Asked for, but left out, is not the same as no indexes */
+    @Test.
+    METHOD PUBLIC VOID ComparesNothingWithCountersWithoutIndexes():
+        OpenSwitchedOn().
+        oApp:AnswerStats("a:10:0:0:0").
+        oApp:Monitor:ResetBaseline().
+        oApp:Server:RefuseWith("baseline", "timeout", 0).
+        oApp:Load("a:12:0:0:0/name=4/pk=500").
+        Assert:Equals("name ? [name, town], pk (pu) ? [id]", oApp:GetSection("a")).
+        oApp:Monitor:ChooseWindow("since_last_refresh").
+        oApp:Monitor:HideInactive(FALSE).
+        Assert:Equals("name ? [name, town], pk (pu) ? [id]", oApp:GetSection("a")).
+    END METHOD.
+
     /* As when the selected session has just ended. Nothing would be left to compare with */
     @Test.
     METHOD PUBLIC VOID KeepsTheResetIfTheReadingHasNoTables():

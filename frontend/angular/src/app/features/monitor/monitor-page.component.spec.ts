@@ -33,6 +33,7 @@ class FakeServer {
   public indexStats: Record<string, IndexStatsResponseRow[]> = {};
   public indexListIsDown = false;
   public indexListCount = 0;
+  public leavesIndexesOut = false;
   // Whether each request for the activity asked for the indexes
   public indexesAsked: boolean[] = [];
 
@@ -50,7 +51,7 @@ class FakeServer {
       this.refreshCount += 1;
       return {
         timestamp: `refresh ${String(this.refreshCount)}`,
-        tables: indexes ? this.tables.map((row) => ({ ...row, indexes: this.indexStats[row.table_name] ?? [] })) : this.tables,
+        tables: indexes && !this.leavesIndexesOut ? this.tables.map((row) => ({ ...row, indexes: this.indexStats[row.table_name] ?? [] })) : this.tables,
         ...(this.countingSince !== undefined && { counting_since: this.countingSince }),
         ...(this.sessionStartedAt !== undefined && { session_started_at: this.sessionStartedAt })
       };
@@ -320,6 +321,62 @@ describe('MonitorPageComponent', () => {
       await expand('customer');
       expect(customerTotalReads()).toBe('30');
       expect(indexRows().map((row) => row[1])).toEqual(['…', '…']);
+    });
+
+    it('says that it is resetting until the reading of a Reset is there', async () => {
+      await open();
+      await click(button('Reset'));
+      expect(page.textContent).toContain('Resetting…');
+
+      await readingArrives();
+      expect(page.textContent).not.toContain('Resetting…');
+      expect(page.textContent).toContain('Reset done.');
+
+      await refresh();
+      expect(page.textContent).not.toContain('Reset done.');
+    });
+
+    it('says so if the reading of a Reset fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await open();
+      server.statsAreDown = true;
+      await click(button('Reset'));
+      await readingArrives();
+      expect(page.textContent).toContain('could not read new counters');
+      expect(page.textContent).not.toContain('Reset done.');
+    });
+
+    // As when the account loses the right to read the index statistics for a moment
+    it('does not start from a reading without the indexes', async () => {
+      await open();
+      server.tables = [table('customer', 130), table('idle', 0)];
+      server.leavesIndexesOut = true;
+      await click(button('Reset'));
+      await readingArrives();
+      expect(page.textContent).toContain('could not read new counters');
+
+      server.leavesIndexesOut = false;
+      server.tables = [table('customer', 137), table('idle', 0)];
+      await switchOn();
+      await expand('customer');
+      expect(customerTotalReads()).toBe('37');
+      expect(indexRows().map((row) => row[1])).toEqual(['…', '…']);
+    });
+
+    it('shows an index once if the list has its name twice', async () => {
+      server.indexList = { customer: [{ index_name: 'Name' }, { index_name: 'Name' }] };
+      await open();
+      await switchOn();
+      await expand('customer');
+      expect(indexRows().map((row) => row[0])).toEqual(['Name']);
+    });
+
+    it('refuses counters with the same index twice', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await open();
+      server.indexStats = { customer: [{ index_name: 'Name', reads: 800 }, { index_name: 'Name', reads: 0 }] };
+      await click(toggle());
+      await shown('Could not refresh table activity data.');
     });
 
     it('leaves out indexes without reads with Hide Inactive, and says how many are not counted', async () => {
