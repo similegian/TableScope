@@ -655,3 +655,17 @@ test('index activity shows which indexes were read, and is remembered', async ({
   await expect(page.getByRole('checkbox', { name: 'Index activity' })).toBeChecked();
   await expect(indexes).toBeVisible();
 });
+
+test('the toolbar stays on one row on a wide screen', async ({ page }) => {
+  await connectAndReachMonitor(page);
+  await page.getByRole('checkbox', { name: 'Index activity' }).check();
+
+  for (const width of [1101, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const search = await page.getByRole('searchbox').or(page.getByPlaceholder('Filter tables…')).first().boundingBox();
+    const exportButton = await page.getByRole('button', { name: '↓ Export' }).boundingBox();
+    expect(Math.abs((search?.y ?? 0) - (exportButton?.y ?? Number.MAX_SAFE_INTEGER))).toBeLessThan(4);
+    const overflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+  }
+});
